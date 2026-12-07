@@ -26,6 +26,12 @@ class BaseEnemy(arcade.Sprite):
     # Třídní proměnné pro screen dimensions (nastaví se z main)
     SCREEN_WIDTH = 1600
     SCREEN_HEIGHT = 1000
+
+    # Sdílený stav pro všechny nepřátele (nastavuje main.py)
+    # TIME_SCALE: násobek rychlosti pohybu (Časová brzda = 0.5)
+    # DECOY: aktivní hologram (Světelná návnada) - pronásledovatelé jdou na něj místo hráče
+    TIME_SCALE = 1.0
+    DECOY = None
     
     # Cache pro animace - sdílený mezi všemi instancemi stejného typu
     _animation_cache: Optional[List[arcade.Texture]] = None
@@ -191,9 +197,9 @@ class BaseEnemy(arcade.Sprite):
             return
         
         # Pohyb
-        self.center_x += self.change_x
-        self.center_y += self.change_y
-        
+        self.center_x += self.change_x * BaseEnemy.TIME_SCALE
+        self.center_y += self.change_y * BaseEnemy.TIME_SCALE
+
         # Wraparound
         self._handle_wraparound()
         
@@ -258,10 +264,11 @@ class BaseEnemy(arcade.Sprite):
                 self.DIRECTION_CHANGE_TIME_RANGE[1]
             )
             
-            # Směřuj k hráči
-            if self.player and hasattr(self.player, 'center_x'):
-                dx = self.player.center_x - self.center_x
-                dy = self.player.center_y - self.center_y
+            # Směřuj k hráči (nebo k návnadě)
+            target = self.chase_target()
+            if target and hasattr(target, 'center_x'):
+                dx = target.center_x - self.center_x
+                dy = target.center_y - self.center_y
                 angle_to_player = math.atan2(dy, dx)
                 
                 self.change_x = math.cos(angle_to_player) * self.SPEED
@@ -270,6 +277,12 @@ class BaseEnemy(arcade.Sprite):
                 # Nastav rotaci sprite podle směru pohybu
                 self.angle = -math.degrees(angle_to_player)
     
+    def chase_target(self):
+        """Koho pronásledovat: aktivní návnadu, jinak hráče"""
+        if BaseEnemy.DECOY is not None:
+            return BaseEnemy.DECOY
+        return getattr(self, 'player', None)
+
     def take_damage(self, damage: int = 1):
         """Ubeř život nepříteli
         

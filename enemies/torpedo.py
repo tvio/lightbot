@@ -168,6 +168,10 @@ class Torpedo(BaseEnemy):
                 self.current_target = None
                 should_reevaluate = True
         
+        # Návnada se objevila / zmizela -> hned přehodnoť cíl "hráč"
+        if self.current_target_type == "player" and self.current_target is not self.chase_target():
+            should_reevaluate = True
+
         # 3. Najdi cíl
         target_x = None
         target_y = None
@@ -181,12 +185,13 @@ class Torpedo(BaseEnemy):
                 self.current_target_type = "mine"
                 target_x = closest_mine.center_x
                 target_y = closest_mine.center_y
-            elif self.player:
-                # Žádná mina → jdi na hráče
-                self.current_target = self.player
+            elif self.chase_target():
+                # Žádná mina → jdi na hráče (nebo na návnadu)
+                target = self.chase_target()
+                self.current_target = target
                 self.current_target_type = "player"
-                target_x = self.player.center_x
-                target_y = self.player.center_y
+                target_x = target.center_x
+                target_y = target.center_y
         else:
             # Použij aktuální cíl
             if self.current_target:
@@ -239,8 +244,8 @@ class Torpedo(BaseEnemy):
         self.update_seeking_behavior(delta_time)
         
         # Pohyb
-        self.center_x += self.change_x
-        self.center_y += self.change_y
+        self.center_x += self.change_x * BaseEnemy.TIME_SCALE
+        self.center_y += self.change_y * BaseEnemy.TIME_SCALE
         
         # Wraparound (ze základní třídy)
         if self.center_x < -self.RADIUS:

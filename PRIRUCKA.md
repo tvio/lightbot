@@ -88,6 +88,18 @@ Hra se střídá mezi **dnem** a **nocí**, každá fáze trvá 30 sekund:
 
 ---
 
+### 6. 🐍 Had
+
+![Had](pict/snake_head.png) ![Článek hada](pict/snake_segment.png)
+
+- **Chování:** Plazí se a vlní, pomalu se stáčí za LightBotem
+- **Popis:** Hlava a 4 články za ní. Srážka s jakoukoli částí hada je smrt.
+- **Jak zničit:** Vždy jde zničit jen **poslední článek (ocas)** - ostatní části zásah pohltí jako štít. Hlavu zničíš až po zničení všech článků.
+- **Pozor na naváděné miny:** Dokud je had na obrazovce, přitáhne si všechny naváděné miny do hlavy a ty se o něj zničí bez efektu.
+- **Strategie:** Obleť hada a střílej mu do ocasu. Světelná bomba ho rozloží celého, článek po článku.
+
+---
+
 ## Bonusy
 
 Bonusy padají z UFO po jejich zničení. Každý bonus můžeš sebrat **pouze jednou za hru**. Po sebrání se zobrazí v statusu jako "ano/ne".
@@ -97,7 +109,7 @@ Bonusy padají z UFO po jejich zničení. Každý bonus můžeš sebrat **pouze 
 ![Světelná bomba](pict/bonus_bomba.png)
 
 - **Efekt:** Aktivuje ultimátní zbraň - světelnou atomovou bombu
-- **Použití:** Stiskni **Q** nebo **Enter** pro aktivaci
+- **Použití:** Vyber ji kolečkem myši v bočním panelu a stiskni kolečko, **Q** nebo **Enter**
 - **Co dělá:** Vytvoří obrovskou vlnu, která zničí všechny nepřátele na celé obrazovce
 - **Dostupnost:** Můžeš mít pouze jednu za hru
 - **Poznámka:** Můžeš začít hru s bombou (podle konfigurace)
@@ -163,12 +175,46 @@ Bonusy padají z UFO po jejich zničení. Každý bonus můžeš sebrat **pouze 
 
 ---
 
+### ⏳ Časová brzda
+
+![Časová brzda](pict/bonus_casova_brzda.png)
+
+- **Efekt:** Na **5 sekund** zpomalí všechny nepřátele na polovinu
+- **Použití:** Vyber kolečkem myši a stiskni kolečko. Během brzdy svítí kolem obrazovky tyrkysový rámeček.
+- **Tip:** Ve dne stihneš přemířit na ocas hada, v noci správně načasovat shockwave
+- **Dostupnost:** Jedna aktivace. Po použití může z UFO padnout znovu.
+
+---
+
+### 🟣 Světelná návnada
+
+![Světelná návnada](pict/bonus_navnada.png)
+
+- **Efekt:** Na místě kurzoru se na **4 sekundy** objeví blikající fialový hologram LightBota
+- **Co dělá:** Pronásledující nepřátelé (Prudič, had, torpéda bez min) se stočí k hologramu místo k tobě. Hologram je nehmotný.
+- **Tip:** Odlákej hada stranou a odkryj si jeho ocas
+- **Dostupnost:** Jedna aktivace. Po použití může z UFO padnout znovu.
+
+---
+
+### 🔺 Průrazný laser
+
+![Průrazný laser](pict/bonus_prurazny_laser.png)
+
+- **Efekt:** Každý denní výstřel zasáhne až **3 nepřátele v řadě**
+- **Použití:** Funguje automaticky, nic se neaktivuje
+- **Tip:** Proti vlnám hvězd se vyplatí počkat, až se cíle srovnají do řady
+- **Dostupnost:** Můžeš mít pouze jeden za hru
+
+---
+
 ## Ovládání
 
 - **A/D** nebo **Šipky doleva/doprava** - otáčení děla
-- **Q** nebo **Enter** - aktivace světelné bomby
-- **Pravé tlačítko myši** - položení miny
 - **Levé tlačítko myši** - výstřel laserem (den) nebo shockwave (noc)
+- **Pravé tlačítko myši** - položení miny
+- **Kolečko myši (otočení)** - výběr předmětu: návnada / brzda / světelná bomba. Vybraný předmět je vpravo na okraji obrazovky, šipky se ukážou, když máš víc předmětů.
+- **Kolečko myši (stisk)**, **Q** nebo **Enter** - použití vybraného předmětu
 
 ---
 

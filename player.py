@@ -175,11 +175,17 @@ class GuidedMine(arcade.Sprite):
         """
         if not self.enemy_list or len(self.enemy_list) == 0:
             return None
-        
+
+        # Had (LURES_GUIDED_MINES) přitahuje všechny naváděné miny do své hlavy -
+        # pokud nějaký je, ostatní nepřátelé se ignorují
+        lures = [e for e in self.enemy_list
+                 if getattr(e, 'LURES_GUIDED_MINES', False) and not getattr(e, 'exploding', False)]
+        candidates = lures if lures else self.enemy_list
+
         closest_enemy = None
         closest_distance = float('inf')
-        
-        for enemy in self.enemy_list:
+
+        for enemy in candidates:
             # Přeskoč explodující nepřátele
             if hasattr(enemy, 'exploding') and enemy.exploding:
                 continue
@@ -509,12 +515,114 @@ class BonusNavadeneMiny(arcade.Sprite):
                 outer_alpha=255
             )
             super().__init__(bonus_texture, center_x=x, center_y=y)
-        
+
         # Životnost bonusu (zmizí po 10 sekundách)
         self.lifetime = 10.0
-    
+
     def update(self, delta_time: float = 1/60):
         """Update bonusu - životnost"""
         self.lifetime -= delta_time
         if self.lifetime <= 0:
             self.remove_from_sprite_lists()
+
+
+class ImageBonus(arcade.Sprite):
+    """Společný základ pro bonusy s obrázkem (padají z UFO, zmizí po 10 s)"""
+
+    BONUS_TYPE = "unknown"
+    IMAGE_PATH = ""
+    FALLBACK_COLOR = arcade.color.WHITE
+    RADIUS = 30
+
+    def __init__(self, x: float, y: float):
+        try:
+            super().__init__(self.IMAGE_PATH, center_x=x, center_y=y)
+            if self.texture.width > 0:
+                self.scale = (self.RADIUS * 2) / max(self.texture.width, self.texture.height)
+        except Exception as e:
+            print(f"CHYBA: Nelze načíst {self.IMAGE_PATH}: {e}")
+            bonus_texture = arcade.make_soft_circle_texture(
+                self.RADIUS * 2, self.FALLBACK_COLOR, outer_alpha=255
+            )
+            super().__init__(bonus_texture, center_x=x, center_y=y)
+        self.lifetime = 10.0
+
+    def update(self, delta_time: float = 1/60):
+        """Update bonusu - životnost"""
+        self.lifetime -= delta_time
+        if self.lifetime <= 0:
+            self.remove_from_sprite_lists()
+
+
+class BonusNavnada(ImageBonus):
+    """Bonus - jedna Světelná návnada (hologram LightBota)"""
+    BONUS_TYPE = "navnada"
+    IMAGE_PATH = "pict/bonus_navnada.png"
+    FALLBACK_COLOR = (150, 110, 255)
+
+
+class BonusCasovaBrzda(ImageBonus):
+    """Bonus - jedna Časová brzda (zpomalení nepřátel)"""
+    BONUS_TYPE = "casova_brzda"
+    IMAGE_PATH = "pict/bonus_casova_brzda.png"
+    FALLBACK_COLOR = (64, 224, 208)
+
+
+class BonusPruraznyLaser(ImageBonus):
+    """Bonus - následující denní výstřely prorazí více nepřátel"""
+    BONUS_TYPE = "prurazny_laser"
+    IMAGE_PATH = "pict/bonus_prurazny_laser.png"
+    FALLBACK_COLOR = (255, 105, 180)
+
+
+class Decoy(arcade.Sprite):
+    """Světelná návnada - blikající hologram LightBota.
+
+    Vypadá jako hráč v okamžiku aktivace (koule, perimetr, dělo), jen má jinou barvu.
+    Nepřátelé, kteří pronásledují hráče, jdou místo toho na něj. Je nehmotný.
+    """
+
+    COLOR = (170, 110, 255)  # Fialová (jako ikona návnady)
+
+    def __init__(self, x: float, y: float, radius: int, perimeter_radius: int,
+                 cannon_angle: float, cannon_length: float, second_cannon: bool,
+                 duration: float):
+        texture = arcade.make_soft_circle_texture(radius * 2, self.COLOR, outer_alpha=255)
+        super().__init__(texture, center_x=x, center_y=y)
+        self.perimeter_radius = perimeter_radius
+        self.cannon_angle = cannon_angle
+        self.cannon_length = cannon_length
+        self.second_cannon = second_cannon
+        self.duration = duration
+        self.time_left = duration
+        self.current_alpha = 255
+
+    def update(self, delta_time: float = 1/60):
+        self.time_left -= delta_time
+        if self.time_left <= 0:
+            self.remove_from_sprite_lists()
+            return
+        # Poblikávání; poslední sekundu bliká rychleji (varování, že končí)
+        speed = 6 if self.time_left > 1.0 else 14
+        wave = (math.sin((self.duration - self.time_left) * speed * 2 * math.pi) + 1) / 2
+        self.current_alpha = int(70 + 170 * wave)
+        self.alpha = self.current_alpha
+
+    def draw_extras(self):
+        """Perimetr a dělo(a) - stejně jako u hráče"""
+        color = (*self.COLOR, self.current_alpha)
+        arcade.draw_circle_outline(self.center_x, self.center_y, self.perimeter_radius, color, 2)
+        if self.cannon_length <= 0:
+            return
+        angles = [self.cannon_angle]
+        if self.second_cannon:
+            angles.append(self.cannon_angle + 180)
+        for angle in angles:
+            rad = math.radians(angle)
+            arcade.draw_line(
+                self.center_x + self.perimeter_radius * math.cos(rad),
+                self.center_y + self.perimeter_radius * math.sin(rad),
+                self.center_x + (self.perimeter_radius + self.cannon_length) * math.cos(rad),
+                self.center_y + (self.perimeter_radius + self.cannon_length) * math.sin(rad),
+                color, 5
+            )

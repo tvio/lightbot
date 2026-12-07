@@ -37,6 +37,24 @@ light_bomb:
   animation_duration: 1.0 # Jak dlouho trvá animace vlny (sekundy)
   wave_color: [255, 255, 0] # Barva vlny (zlatá)
 
+# Předměty z UFO (vybírají se kolečkem myši, stiskem kolečka se použijí)
+items:
+  casova_brzda:
+    duration: 7.0 # Jak dlouho zpomalení trvá (sekundy)
+    slow_factor: 0.5 # Rychlost nepřátel během brzdy (0.5 = poloviční)
+  navnada:
+    duration: 7qqqqq.0 # Jak dlouho hologram vydrží (sekundy)
+  prurazny_laser: # Trvalý bonus (ano/ne), jako větší radius shockwave
+    max_targets: 3 # Kolik nepřátel v řadě jeden výstřel zasáhne
+
+# TEST - předměty v zásobě hned od startu hry (i po restartu)
+# Prázdná sekce (jen "test:"), zakomentované řádky nebo smazaná sekce = normální hra
+test:
+  navnada: 2 # Světelná návnada - počet kusů
+  casova_brzda: 2 # Časová brzda - počet kusů
+  prurazny_laser: true # Průrazný laser - true/false (trvalý bonus)
+  # bomba: 1 # Světelná bomba - počet kusů (volitelné)
+
 # Den/Noc cyklus
 day_night:
   day_length: 30.0
@@ -127,6 +145,24 @@ enemies_config:
     max_count: 1 # Maximální počet na mapě
     drops_bonus: true # Při zničení nechá bonus
 
+  snake:
+    radius: 28 # Hlava: průměr 48 px (radius * 2 * scale_multiplier)
+    segment_radius: 26 # Článek: průměr 40 px (stejně jako hráč)
+    scale_multiplier: 1 # Společné zvětšení hlavy i článků
+    speed: 1.1 # px za frame (při 60 FPS)
+    animation_path: "pict/snake_head.png"
+    segment_path: "pict/snake_segment.png"
+    segment_count: 4 # Počet článků za hlavou
+    segment_spacing: 50 # Vzdálenost středů článků (px), menší = víc se překrývají
+    turn_speed: 50 # Jak rychle se stáčí za hráčem (stupně/s)
+    wiggle_amplitude: 40 # Výchylka vlnění (stupně)
+    lures_guided_mines: true # Hlava přitáhne všechny naváděné miny, do chráněných částí vyjdou vniveč
+    wiggle_frequency: 0.45 # Počet vlnění za sekundu (pomalejší had = pomalejší vlnění, aby vlna sedla na délku těla)
+    max_health: 1 # Životy každé části (zničit jde jen ocas, hlava až nakonec)
+    start_time: 20 # TEST - později cca 50
+    spawn_time: 40 # Jak často se spawnuje (sekundy)
+    max_count: 3 # Maximální počet hadů na mapě
+
 # Vlny nepřátel (waves)
 # Spawn patterns: "circle" (kolem obrazovky), "left" (zleva doprava), "right" (zprava doleva), "corners" (v rozích)
 waves:
@@ -198,6 +234,13 @@ waves:
       - type: "torpedo"
         count: 40
         spawn_pattern: "corners"
+  - name: "Snake Corners Wave"
+    trigger_time: 60
+    repeat_interval: 120
+    enemies:
+      - type: "snake"
+        count: 4
+        spawn_pattern: "corners"
   - name: "Bomba wave"
     trigger_time: 127
     repeat_interval: 127
@@ -219,4 +262,20 @@ waves:
         spawn_pattern: "bottom"
       - type: "torpedo"
         count: 20
+        spawn_pattern: "circle"
+      - type: "snake"
+        count: 2
+        spawn_pattern: "left"
+  - name: "Snake wave"
+    trigger_time: 170 # Až po první Bomba wave (127)
+    repeat_interval: 120
+    enemies:
+      - type: "snake"
+        count: 4
+        spawn_pattern: "corners"
+      - type: "prudic"
+        count: 1
+        spawn_pattern: "top"
+      - type: "torpedo"
+        count: 6
         spawn_pattern: "circle"

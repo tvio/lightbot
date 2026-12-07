@@ -233,6 +233,56 @@ def find_laser_collision_with_enemies(
     return False, 0, 0, None
 
 
+def find_laser_hits(
+    laser_start_x: float,
+    laser_start_y: float,
+    laser_end_x: float,
+    laser_end_y: float,
+    enemy_list: arcade.SpriteList,
+    max_hits: int = 1
+) -> List[Tuple[float, float, arcade.Sprite]]:
+    """
+    Najde až max_hits nejbližších zásahů laseru (pro Průrazný laser).
+
+    Stejná matematika jako find_laser_collision_with_enemies (průsečík přímky s kruhem),
+    jen vrací víc zásahů seřazených od nejbližšího.
+
+    Returns:
+        Seznam (collision_x, collision_y, enemy) - nejbližší první, nejvýš max_hits položek
+    """
+    dx = laser_end_x - laser_start_x
+    dy = laser_end_y - laser_start_y
+    laser_length = math.sqrt(dx * dx + dy * dy)
+    if laser_length < 1:
+        return []
+
+    dir_x = dx / laser_length
+    dir_y = dy / laser_length
+
+    hits = []  # (t, enemy)
+    for enemy in enemy_list:
+        if getattr(enemy, 'exploding', False):
+            continue
+        visual_radius = getattr(enemy, 'RADIUS', 15) * getattr(enemy, 'SCALE_MULTIPLIER', 1)
+
+        to_enemy_x = enemy.center_x - laser_start_x
+        to_enemy_y = enemy.center_y - laser_start_y
+        t_closest = to_enemy_x * dir_x + to_enemy_y * dir_y
+
+        closest_x = laser_start_x + t_closest * dir_x
+        closest_y = laser_start_y + t_closest * dir_y
+        dist_sq = (closest_x - enemy.center_x) ** 2 + (closest_y - enemy.center_y) ** 2
+
+        if dist_sq <= visual_radius ** 2:
+            t_hit = t_closest - math.sqrt(visual_radius ** 2 - dist_sq)
+            if 0 <= t_hit <= laser_length:
+                hits.append((t_hit, enemy))
+
+    hits.sort(key=lambda h: h[0])
+    return [(laser_start_x + t * dir_x, laser_start_y + t * dir_y, enemy)
+            for t, enemy in hits[:max_hits]]
+
+
 def calculate_laser_end(
     start_x: float,
     start_y: float,

@@ -6,5 +6,6 @@ from .star import Star
 from .torpedo import Torpedo
 from .prudic import Prudic
 from .ufo import Ufo
+from .snake import Snake, SnakeSegment
 
-__all__ = ['Crab', 'Star', 'Torpedo', 'Prudic', 'Ufo']
+__all__ = ['Crab', 'Star', 'Torpedo', 'Prudic', 'Ufo', 'Snake', 'SnakeSegment']

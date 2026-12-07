@@ -170,12 +170,19 @@ class Prudic(BaseEnemy):
         target_x = None
         target_y = None
         
+        # Návnada má přednost - reaguj na ni hned, ne až po přehodnocení
+        if BaseEnemy.DECOY is not None and self.current_target is not BaseEnemy.DECOY:
+            should_reevaluate = True
+        elif BaseEnemy.DECOY is None and self.current_target is not self.player:
+            should_reevaluate = True
+
         if should_reevaluate or self.current_target is None:
-            if self.player:
-                # Cíl je hráč
-                self.current_target = self.player
-                target_x = self.player.center_x
-                target_y = self.player.center_y
+            target = self.chase_target()
+            if target:
+                # Cíl je hráč (nebo návnada)
+                self.current_target = target
+                target_x = target.center_x
+                target_y = target.center_y
         else:
             # Použij aktuální cíl (hráč)
             if self.current_target:
@@ -224,8 +231,8 @@ class Prudic(BaseEnemy):
         self.update_player_seeking_behavior(delta_time)
         
         # Pohyb
-        self.center_x += self.change_x
-        self.center_y += self.change_y
+        self.center_x += self.change_x * BaseEnemy.TIME_SCALE
+        self.center_y += self.change_y * BaseEnemy.TIME_SCALE
         
         # Wraparound (ze základní třídy)
         if self.center_x < -self.RADIUS:

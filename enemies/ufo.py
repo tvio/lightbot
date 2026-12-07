@@ -85,8 +85,8 @@ class Ufo(BaseEnemy):
             return
         
         # Pohyb
-        self.center_x += self.change_x
-        self.center_y += self.change_y
+        self.center_x += self.change_x * BaseEnemy.TIME_SCALE
+        self.center_y += self.change_y * BaseEnemy.TIME_SCALE
         
         # Kontrola, zda opustilo obrazovku (bez wraparound - prostě zmizí)
         margin = self.RADIUS * self.SCALE_MULTIPLIER + 50
