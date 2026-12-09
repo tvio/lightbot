@@ -43,16 +43,19 @@ items:
     duration: 7.0 # Jak dlouho zpomalení trvá (sekundy)
     slow_factor: 0.5 # Rychlost nepřátel během brzdy (0.5 = poloviční)
   navnada:
-    duration: 7qqqqq.0 # Jak dlouho hologram vydrží (sekundy)
+    duration: 7.0 # Jak dlouho hologram vydrží (sekundy)
   prurazny_laser: # Trvalý bonus (ano/ne), jako větší radius shockwave
     max_targets: 3 # Kolik nepřátel v řadě jeden výstřel zasáhne
 
-# TEST - předměty v zásobě hned od startu hry (i po restartu)
+# TEST - předměty v zásobě a nepřátelé hned od startu hry (i po restartu)
 # Prázdná sekce (jen "test:"), zakomentované řádky nebo smazaná sekce = normální hra
+# Nepřátelé: klíč = typ z enemies_config (crab, star, torpedo, prudic, ufo, snake, pancernik)
 test:
-  navnada: 2 # Světelná návnada - počet kusů
-  casova_brzda: 2 # Časová brzda - počet kusů
-  prurazny_laser: true # Průrazný laser - true/false (trvalý bonus)
+  #pancernik: 1 # Pancéřník - počet kusů od startu
+  beran: 1 # Beran - počet kusů od startu
+  #navnada: 2 # Světelná návnada - počet kusů
+  #casova_brzda: 2 # Časová brzda - počet kusů
+  #prurazny_laser: true # Průrazný laser - true/false (trvalý bonus)
   # bomba: 1 # Světelná bomba - počet kusů (volitelné)
 
 # Den/Noc cyklus
@@ -96,10 +99,10 @@ enemies_config:
 
   star:
     radius: 12
-    speed: 1.5
+    speed: 1
     animation_path: "pict/animated_star_pingpong.gif"
-    animation_frame_duration: 0.1
-    scale_multiplier: 1.5
+    animation_frame_duration: 0.15
+    scale_multiplier: 2.25
     movement_direction_change_time: [3, 8] # Hvězda se otáčí rychleji
     movement_type: "direct" # "direct" = přímý pohyb
     start_time: 0 # Kdy začne spawovat (sekundy od začátku hry)
@@ -124,7 +127,7 @@ enemies_config:
     animation_path: "pict/prudicV4.png"
     animation_frame_duration: 0.15
     scale_multiplier: 4
-    movement_direction_change_time: [1, 2] # Aktualizuje směr každých 1-2 sekundy
+    movement_direction_change_time: [0.5, 0.5] # Přehodnocuje cíl každých 0.5 s
     movement_type: "player_seeking" # "player_seeking" = sleduje hráče
     max_health: 5 # Vydrží 5 hitů
     start_time: 10 # Kdy začne spawovat (sekundy od začátku hry)
@@ -162,6 +165,42 @@ enemies_config:
     start_time: 20 # TEST - později cca 50
     spawn_time: 40 # Jak často se spawnuje (sekundy)
     max_count: 3 # Maximální počet hadů na mapě
+
+  pancernik: # Odolný proti světelné bombě - ta ho jen naštve
+    radius: 35
+    scale_multiplier: 2 # Velikost na obrazovce: průměr = radius * 2 * scale_multiplier (100 px)
+    animation_path: "pict/pancernik_pasivni.png" # Klidný
+    angry_path: "pict/pancernik_aktivni.png" # Naštvaný (po atomovce)
+    speed: 0.9 # Bloudění, px za frame (při 60 FPS)
+    angry_speed: 1.6 # Naštvaný jde přímo na hráče
+    turn_speed: 70 # Stáčení při bloudění (stupně/s)
+    angry_turn_speed: 140 # Stáčení za hráčem (stupně/s)
+    rotation_speed: 12 # Rotace obrázku klidného (stupně/s) - skoro neznatelná
+    angry_rotation_speed: 900 # Rotace obrázku naštvaného (stupně/s) - zběsilá
+    max_health: 2 # Zásahy do smrti před atomovkou
+    angry_health: 5 # Zásahy do smrti po atomovce
+    start_time: 0 # Kdy začne spawnovat (sekundy od začátku hry)
+    spawn_time: 40 # Jak často se spawnuje (sekundy)
+    max_count: 2 # Maximální počet na mapě
+
+  beran: # Bloudí, pak ukáže dráhu >>>> a vyrazí velkou rychlostí skoro přes celou obrazovku
+    radius: 22
+    scale_multiplier: 2 # Průměr = radius * 2 * scale_multiplier (88 px)
+    animation_path: "pict/beran.png"
+    max_health: 2
+    speed: 0.8 # Bloudění, px za frame (při 60 FPS)
+    turn_speed: 80 # Stáčení při bloudění (stupně/s)
+    wander_time: [4, 8] # Jak dlouho bloudí mezi výpady (sekundy, náhodně v rozsahu)
+    aim_time: 3.0 # Jak dlouho předem ukazuje dráhu výpadu (sekundy)
+    charge_speed: 16 # Rychlost výpadu, px za frame (16 = 960 px/s)
+    charge_reach: 0.95 # Jakou část volné dráhy k okraji projede (1 = až k okraji)
+    charge_min_length: 500 # Nejkratší dráha výpadu (px); kratší směry se nevolí
+    center_weight: 1.0 # Jak moc preferuje dráhu přes střed obrazovky (0 = je mu to jedno)
+    randomness: 0.35 # Náhoda ve volbě směru (0 = vždy nejlepší směr)
+    edge_charge_chance: 0.15 # Šance, že výpad schválně povede podél okraje
+    start_time: 60 # Kdy začne spawnovat (sekundy od začátku hry)
+    spawn_time: 40 # Jak často se spawnuje (sekundy)
+    max_count: 2 # Maximální počet na mapě
 
 # Vlny nepřátel (waves)
 # Spawn patterns: "circle" (kolem obrazovky), "left" (zleva doprava), "right" (zprava doleva), "corners" (v rozích)
@@ -276,6 +315,22 @@ waves:
       - type: "prudic"
         count: 1
         spawn_pattern: "top"
+      - type: "torpedo"
+        count: 6
+        spawn_pattern: "circle"
+  - name: "Pancernik wave"
+    trigger_time: 200
+    repeat_interval: 120
+    enemies:
+      - type: "pancernik"
+        count: 4
+        spawn_pattern: "corners"
+      - type: "star"
+        count: 10
+        spawn_pattern: "circle"
+      - type: "crab"
+        count: 8
+        spawn_pattern: "left"
       - type: "torpedo"
         count: 6
         spawn_pattern: "circle"

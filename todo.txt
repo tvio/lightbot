@@ -1,3 +1,13 @@
+-- Nove todu pro 12.2026
+1. 2. Pridat beran wave
+1. , prisera odolna proti shockwave a laseru, deni a nocni prisera
+2  
+3. Nejake lepe udelat den a noc - hlavne grafika
+3. Sitova hra
+4. Model obtiznosti
+5. High score online
+
+-- Asi osbolete todo
 Negunhuje prvni spawn time enymyho
 Stale strelba do prudice na stred
 Wave udelat od trigger time, to nefunguje + start

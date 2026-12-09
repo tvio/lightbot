@@ -1,0 +1,133 @@
+"""
+LightBot - texty pro stránky menu "Popis nepřátel" a "Popis bonusů"
+
+Texty mohou obsahovat {zástupné_hodnoty}, které se doplní z game_config.yaml
+(viz build_help_pages v main.py), aby popis vždy odpovídal aktuálnímu nastavení.
+"""
+
+# Nepřátelé: klíč = typ v ENEMY_TYPES (obrázek se vezme z jeho animace)
+ENEMY_HELP = [
+    {
+        "key": "crab",
+        "name": "Krab",
+        "text": "Chodí bokem a co pár sekund obrátí směr. Sám na tebe neútočí, "
+                "ale přes okraj obrazovky se přenese na druhou stranu, takže se může "
+                "objevit nečekaně. Zničí ho jeden zásah: laser (den), shockwave (noc) nebo mina.",
+    },
+    {
+        "key": "star",
+        "name": "Hvězda",
+        "text": "Letí rovně jedním směrem, často ve vlnách po mnoha kusech. Pohyb je "
+                "předvídatelný, nebezpečná je hlavně počtem. Zničí ji jeden zásah. "
+                "Průrazný laser sejme několik hvězd v řadě najednou.",
+    },
+    {
+        "key": "torpedo",
+        "name": "Torpédo",
+        "text": "Naváděná střela. Míří na nejbližší minu, a když žádná není, jde po tobě "
+                "(nebo po světelné návnadě). Tip: polož minu, torpédo do ní vletí a zničí se. "
+                "Jinak stačí jeden zásah laserem nebo shockwave.",
+    },
+    {
+        "key": "prudic",
+        "name": "Prudič",
+        "text": "Pomalu, ale neúnavně tě pronásleduje a stále si opravuje směr. "
+                "Musíš ho zasáhnout {prudic_health}×, než se rozpadne. "
+                "Každá mina mu ubere jeden život, světelná bomba ho zničí naráz.",
+    },
+    {
+        "key": "ufo",
+        "name": "UFO",
+        "text": "Objevuje se od {ufo_start}. sekundy, rychle prolétne obrazovkou a zmizí. "
+                "Když ho sestřelíš, vypadne z něj bonus. Trvalé bonusy padají jen ty, "
+                "které ještě nemáš. Až máš všechny, UFO už nepřilétá.",
+    },
+    {
+        "key": "snake",
+        "name": "Had",
+        "text": "Hlava a řada článků (počet: {snake_segments}), vlní se a stáčí se za tebou. Zranitelný je jen "
+                "poslední článek (ocas), ostatní části zásah pohltí. Hlavu zničíš až nakonec. "
+                "Přitahuje naváděné miny a ty se o něj zničí bez efektu.",
+    },
+    {
+        "key": "pancernik",
+        "name": "Pancéřník",
+        "text": "Klidně bloudí po mapě, zničíš ho {pancernik_health}× zásahem. Světelná bomba ho "
+                "nezničí, jen naštve: zbarví se, zesílí pancíř (pak ho musíš zasáhnout "
+                "{pancernik_angry_health}×) a vyrazí rychle přímo na tebe. "
+                "Znič ho raději dřív, než odpálíš bombu.",
+    },
+    {
+        "key": "beran",
+        "name": "Beran",
+        "text": "Chvíli bloudí, pak se zastaví a {beran_aim_time} s předem ukáže svítící "
+                "dráhu >>>>. Potom po ní vyrazí obrovskou rychlostí skoro přes celou obrazovku. "
+                "Uhni z dráhy, nebo ho sestřel, dokud stojí (zničíš ho {beran_health}× zásahem).",
+    },
+]
+
+# Bonusy z UFO: "item" = předmět (vybírá se kolečkem myši), jinak trvalý bonus
+BONUS_HELP = [
+    {
+        "image": "pict/bonus_bomba.png",
+        "name": "Světelná bomba",
+        "item": True,
+        "text": "Vlna ze středu robota zničí všechny nepřátele na obrazovce, i Prudiče "
+                "a celého hada. Jen Pancéřníka nezničí, ale naštve. Vyber ji kolečkem myši "
+                "a použij stiskem kolečka, Q nebo Enter. Padne jen jednou za hru.",
+    },
+    {
+        "image": "pict/bonus_navnada.png",
+        "name": "Světelná návnada",
+        "item": True,
+        "text": "Na místě robota se na {decoy_duration} s objeví fialový hologram. Prudič, had "
+                "a torpéda bez min jdou po něm místo po tobě. Hologram je nehmotný. "
+                "Po použití může padnout znovu.",
+    },
+    {
+        "image": "pict/bonus_casova_brzda.png",
+        "name": "Časová brzda",
+        "item": True,
+        "text": "Na {brake_duration} s zpomalí všechny nepřátele na {brake_percent} % rychlosti, "
+                "kolem obrazovky svítí tyrkysový rámeček. Po použití může padnout znovu.",
+    },
+    {
+        "image": "pict/bonus_extra_zivot.png",
+        "name": "Extra život",
+        "item": False,
+        "text": "Po zásahu se objevíš znovu uprostřed a malá ochranná vlna vyčistí okolí. "
+                "Pozor: přijdeš přitom o všechny ostatní bonusy.",
+    },
+    {
+        "image": "pict/bonus_kanon.png",
+        "name": "Druhé dělo",
+        "item": False,
+        "text": "Přidá dělo na opačné straně robota. Každý výstřel jde dopředu i dozadu.",
+    },
+    {
+        "image": "pict/bonus_prurazny_laser.png",
+        "name": "Průrazný laser",
+        "item": False,
+        "text": "Každý denní výstřel projde až {pierce_targets} nepřáteli v řadě. "
+                "Funguje automaticky.",
+    },
+    {
+        "image": "pict/bonus_pocet_min.png",
+        "name": "Extra miny",
+        "item": False,
+        "text": "Zdvojnásobí počet min, které můžeš mít položené najednou (pravé tlačítko myši).",
+    },
+    {
+        "image": "pict/bonus_navadene_miny.png",
+        "name": "Naváděné miny",
+        "item": False,
+        "text": "Položené miny se samy rozjedou za nejbližším nepřítelem. Pozor na hada: "
+                "přitáhne si je a zničí bez efektu.",
+    },
+    {
+        "image": "pict/bonus_shockwave.png",
+        "name": "Shockwave bonus",
+        "item": False,
+        "text": "Zdvojnásobí dosah noční vlny (shockwave).",
+    },
+]

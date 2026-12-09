@@ -7,6 +7,64 @@ import math
 from typing import Tuple, Optional, Dict, List
 
 
+# ============================================================================
+# VÝKON: cache textur a textů
+# ============================================================================
+
+_soft_circle_cache: Dict[tuple, arcade.Texture] = {}
+
+
+def soft_circle_texture(diameter: int, color, outer_alpha: int = 255) -> arcade.Texture:
+    """Kruhová textura vyrobená jen jednou pro danou velikost a barvu.
+
+    Arcade při vytvoření každé nové textury počítá z pixelů obrázku její kolizní
+    obrys (hit box) - v Pythonu, pixel po pixelu. Vyrábět texturu v každém snímku
+    (např. blikání výbuchu) je proto velmi drahé, i když se kolize nikdy nepoužijí.
+    """
+    key = (int(diameter), tuple(color), outer_alpha)
+    texture = _soft_circle_cache.get(key)
+    if texture is None:
+        texture = arcade.make_soft_circle_texture(int(diameter), color, outer_alpha=outer_alpha)
+        _soft_circle_cache[key] = texture
+    return texture
+
+
+class HudText:
+    """Náhrada za arcade.draw_text() pro texty, které se kreslí každý snímek.
+
+    arcade.draw_text() sdílí jeden objekt textu pro všechna volání se stejnou
+    velikostí písma a zarovnáním, takže ho v každém snímku znovu sází (~0.4 ms
+    na volání). Tady má každý text vlastní arcade.Text a přepočítá se jen tehdy,
+    když se opravdu změní obsah, pozice nebo barva.
+
+    Použití: self.hud.draw("skore", f"Skóre: {s}", x, y, barva, 16, anchor_x="left")
+    Klíč musí být pro každé místo v kódu jiný; ostatní parametry (anchor, bold...)
+    se berou z prvního volání.
+    """
+
+    def __init__(self):
+        self._labels: Dict[str, arcade.Text] = {}
+        self._state: Dict[str, tuple] = {}
+
+    def draw(self, key: str, text, x: float, y: float, color, font_size: float = 12, **kwargs):
+        text = str(text)
+        label = self._labels.get(key)
+        if label is None:
+            label = arcade.Text(text, x, y, color, font_size, **kwargs)
+            self._labels[key] = label
+            self._state[key] = (text, x, y, color)
+        else:
+            old_text, old_x, old_y, old_color = self._state[key]
+            if text != old_text:
+                label.text = text
+            if x != old_x or y != old_y:
+                label.position = (x, y)
+            if color != old_color:
+                label.color = color
+            self._state[key] = (text, x, y, color)
+        label.draw()
+
+
 def load_sprite_sheet(png_path: str, sprite_width: int, sprite_height: int, 
                      columns: int, rows: int, margin: int = 0) -> Tuple[Optional[List], Optional[int]]:
     """

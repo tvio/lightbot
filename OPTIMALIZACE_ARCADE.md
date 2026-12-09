@@ -1,124 +1,44 @@
-# Možnosti optimalizace v Arcade pro plynulejší pohyb
+# Výkon v Arcade – co je drahé a co ne
 
-## Implementované optimalizace:
+Rozpočet jednoho snímku při 60 Hz je **16,6 ms**. Měřeno 12/2026: 81 nepřátel, 10 min.
 
-### ✅ **Texture Caching (Hlavní optimalizace)**
+## Princip
 
-- GIF animace se načítají JEN JEDNOU do globálního cache
-- Všichni nepřátelé sdílejí stejné textury (místo kopírování)
-- **Významné zlepšení:** Místo načítání N×textur → jen 1× načtení
+- Python je pomalý. Každé volání arcade jde přes Python, pak pyglet, pak ctypes a nakonec OpenGL.
+- **`SpriteList.draw()` je levné.** Všechny sprity jdou na grafickou kartu najednou jedním příkazem,
+  takže 80 nepřátel stojí skoro jako jeden.
+- **Funkce `arcade.draw_*` jsou drahé.** Každé volání počítá geometrii v Pythonu, posílá ji
+  na kartu a čeká na ni. Rozhoduje tedy **počet těchto volání za snímek**, ne počet
+  objektů ani rozlišení.
+- Když snímek nestihne 16,6 ms, VSync ho ukáže až v dalším obnovení monitoru. FPS pak
+  přeskakuje mezi 60 a 30, což je vidět jako škubání. Vstup (myš, kolečko) se zpracuje až
+  mezi snímky, takže dlouhé snímky znamenají i zpožděnou reakci.
 
-```python
-# Před: Každý Enemy načítal GIF znovu = pomalé
-# Po: Globální cache, všechny Enemy sdílejí textury = rychlé
-_enemy_animation_cache = None  # Globální cache
-```
+## Pravidla pro tento projekt
 
-### ✅ **Pomalejší animace**
+1. **Nepoužívat `arcade.draw_text()` v `on_draw`.** Jedno volání stojí ~0,4 ms
+   (sdílený objekt textu se pokaždé znovu sází). Místo toho použít `self.hud.draw("klic", ...)`
+   (`HudText` v `infrastruktura.py`). Ten drží vlastní `arcade.Text` pro každý text a přepočítá
+   ho jen při změně (~0,02 ms).
+2. **Nevyrábět textury za běhu.** Každá nová `Texture` si z pixelů v Pythonu počítá
+   kolizní obrys (hit box), i když se kolize nikdy nepoužijí (např. blikání výbuchu).
+   Kruhové textury brát z `soft_circle_texture()` v `infrastruktura.py` (cache),
+   ostatní načíst jednou do cache třídy.
+3. **Neměnné tvary sestavit jednou** do `arcade.shape_list.ShapeElementList`
+   (viz boční panel předmětů). `draw_polygon_filled` každý snímek znovu rozkládá
+   mnohoúhelník na trojúhelníky.
+4. **Spatial hash jen pro velké, statické seznamy.** Pro pár min nebo pro pohyblivé
+   nepřátele je dražší než prosté porovnání, proto je všude vypnutý.
+5. Pohyb nepřátel je zatím počítaný „za snímek“ (`change_x`), ne podle `delta_time`. Při poklesu
+   FPS se proto hra zpomalí (had už `delta_time` používá).
 
-- FPS animace sníženo z 10 na ~6.7 (150ms místo 100ms)
-- Méně přepínání textur = lepší výkon
+## Naměřeno před úpravou (12/2026)
 
-### ✅ **Vypnutý spatial hashing pro dynamické objekty**
-
-- Spatial hashing se aktualizuje při každém pohybu
-- Pro dynamické objekty (nepřátelé, hráč) je to kontraproduktivní
-- Batch rendering v SpriteList.draw() je už optimalizovaný
-
-## Implementované optimalizace (původní):
-
-### 1. **VSync** ✅
-
-```python
-self.set_vsync(True)
-```
-
-- Synchronizuje vykreslování s obnovovací frekvencí monitoru
-- Redukuje trhání obrazu (screen tearing)
-- Omezí FPS na refresh rate monitoru (obvykle 60 Hz)
-
-### 2. **Spatial Hashing pro SpriteListy** ✅
-
-```python
-self.player_list = arcade.SpriteList(use_spatial_hash=True)
-self.mine_list = arcade.SpriteList(use_spatial_hash=True)
-self.enemy_list = arcade.SpriteList(use_spatial_hash=True)
-```
-
-- Zrychluje kolizní detekci
-- Objekty jsou organizovány v prostorové mřížce
-- Kolize se kontrolují jen s objekty v blízkosti
-
-### 3. **Optimalizace textu** ✅
-
-```python
-# Místo arcade.draw_text() použij arcade.Text
-self.fps_text = arcade.Text("", 10, SCREEN_HEIGHT - 30, arcade.color.WHITE, 16)
-self.fps_text.text = f"FPS: {fps:.1f}"
-self.fps_text.draw()
-```
-
-- `arcade.Text` je efektivnější než `arcade.draw_text()`
-- Text se renderuje jen jednou, jen se mění obsah
-
-## Další možnosti optimalizace:
-
-### 4. **Omezit počet kontrolních bodů při kolizní detekci laseru**
-
-```python
-# V find_laser_collision_with_enemies:
-check_spacing = 10  # Zkus zvýšit na 15-20 pro méně kontrolních bodů
-```
-
-### 5. **Omezit počet nepřátel současně na obrazovce**
-
-```python
-MAX_ENEMIES = 20  # Přidej limit
-if len(self.enemy_list) < MAX_ENEMIES:
-    self.spawn_enemy()
-```
-
-### 6. **Optimalizovat GIF animace**
-
-- Snížit FPS animace (current_frame se může aktualizovat méně často)
-- Použít menší rozlišení GIFů
-
-### 7. **Batch rendering pro tvary**
-
-- Místo `arcade.draw_circle_outline()` použít `ShapeElementList`
-- Vykreslit více tvarů najednou
-
-### 8. **Nastavit cílový FPS**
-
-```python
-self.set_update_rate(1/60)  # Cíl 60 FPS
-```
-
-### 9. **Optimalizovat kolizní detekci**
-
-- Použít jednodušší hitboxy (čtverce místo kruhů)
-- Kontrolovat kolize méně často (každý N-tý frame)
-
-### 10. **Použít SpriteList pro vykreslování tvarů**
-
-- Převést kruhy a čáry na sprites pokud je jich hodně
-
-## Diagnostika:
-
-### Problém: FPS ~55, trhání při pohybu myší
-
-**Možné příčiny:**
-
-1. Vysoké rozlišení (1600x1000) - hodně pixelů na vykreslení
-2. GIF animace nepřátel - každý frame se přepočítává
-3. Kolizní detekce - kontroluje se každý frame
-4. Vykreslování tvarů (`draw_circle_outline`, `draw_line`) - není batch rendering
-
-**Doporučení:**
-
-- Zapnout VSync (✅ hotovo)
-- Přidat spatial hashing (✅ hotovo)
-- Pokud problém přetrvává, zkus:
-  - Snížit rozlišení na 1280x800
-  - Omezit počet nepřátel
-  - Snížit FPS animace nepřátel
+| Položka | Čas na snímek |
+|---|---|
+| texty HUD (19× `draw_text`) | ~6 ms |
+| panel předmětů (`draw_polygon_filled`) | 1–2 ms |
+| kolize nepřátelé × miny přes spatial hash | 1–2 ms |
+| pohyb všech nepřátel | ~1,5 ms |
+| vykreslení všech spritů | < 1 ms |
+| výbuchy (nová textura každý snímek) | +15–80 ms ve špičce |

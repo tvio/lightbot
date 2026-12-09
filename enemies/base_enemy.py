@@ -6,7 +6,7 @@ import arcade
 import math
 import random
 from typing import Optional, List, Tuple
-from infrastruktura import load_enemy_animations
+from infrastruktura import load_enemy_animations, soft_circle_texture
 
 
 class BaseEnemy(arcade.Sprite):
@@ -22,6 +22,7 @@ class BaseEnemy(arcade.Sprite):
     MOVEMENT_TYPE = "sideway"  # "sideway" nebo "direct"
     DIRECTION_CHANGE_TIME_RANGE = [5, 12]  # [min, max] sekund
     MAX_HEALTH = 1  # Kolik hitů vydrží nepřítel
+    HAS_OVERLAY = False  # True = main.py volá draw_overlay() (např. dráha výpadu Berana)
     
     # Třídní proměnné pro screen dimensions (nastaví se z main)
     SCREEN_WIDTH = 1600
@@ -64,11 +65,7 @@ class BaseEnemy(arcade.Sprite):
                 self.scale = (self.RADIUS * 2 * self.SCALE_MULTIPLIER) / self._base_texture_size
         else:
             # Fallback - kruh
-            enemy_texture = arcade.make_soft_circle_texture(
-                self.RADIUS * 2,
-                arcade.color.YELLOW,
-                outer_alpha=255
-            )
+            enemy_texture = soft_circle_texture(self.RADIUS * 2, arcade.color.YELLOW)
             super().__init__(enemy_texture, center_x=x, center_y=y)
         
         # Stav pro výbuch
@@ -314,9 +311,5 @@ class BaseEnemy(arcade.Sprite):
             else:
                 color = arcade.color.ORANGE_RED
                 
-            red_texture = arcade.make_soft_circle_texture(
-                self.RADIUS * 2,
-                color,
-                outer_alpha=255
-            )
-            self.texture = red_texture
+            # Textura z cache - nová textura každý snímek byla velmi drahá (viz soft_circle_texture)
+            self.texture = soft_circle_texture(self.RADIUS * 2, color)

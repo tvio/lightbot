@@ -16,10 +16,12 @@ from typing import Tuple, Optional
 # Import modulů
 from player import (Player, Mine, GuidedMine, BonusBomba, BonusMiny, BonusShockwave, BonusExtraZivot,
                     BonusKanon, BonusNavadeneMiny, BonusNavnada, BonusCasovaBrzda, BonusPruraznyLaser, Decoy)
-from menu import GameMenu
-from infrastruktura import find_laser_hits, calculate_laser_end
+from menu import GameMenu, InfoPage, NameEntry, HighScorePage
+import highscore
+from napoveda import ENEMY_HELP, BONUS_HELP
+from infrastruktura import find_laser_hits, calculate_laser_end, HudText
 from enemies.base_enemy import BaseEnemy
-from enemies import Crab, Star, Torpedo, Prudic, Ufo, Snake
+from enemies import Crab, Star, Torpedo, Prudic, Ufo, Snake, Pancernik, Beran
 
 # ============================================================================
 # KONFIGURAČNÍ KONSTANTY (z game_config.yaml)
@@ -75,10 +77,11 @@ LIGHT_BOMB_ANIMATION_DURATION = CONFIG['light_bomb']['animation_duration']
 LIGHT_BOMB_COLOR = tuple(CONFIG['light_bomb']['wave_color'])
 
 ITEMS_CONFIG = CONFIG.get('items', {})
-TIME_BRAKE_DURATION = ITEMS_CONFIG.get('casova_brzda', {}).get('duration', 5.0)
-TIME_BRAKE_FACTOR = ITEMS_CONFIG.get('casova_brzda', {}).get('slow_factor', 0.5)
+# float() hned při načtení: překlep v configu shodí hru při startu, ne až při použití předmětu
+TIME_BRAKE_DURATION = float(ITEMS_CONFIG.get('casova_brzda', {}).get('duration', 5.0))
+TIME_BRAKE_FACTOR = float(ITEMS_CONFIG.get('casova_brzda', {}).get('slow_factor', 0.5))
 TIME_BRAKE_COLOR = (64, 224, 208)  # Tyrkysová (jako ikona)
-DECOY_DURATION = ITEMS_CONFIG.get('navnada', {}).get('duration', 4.0)
+DECOY_DURATION = float(ITEMS_CONFIG.get('navnada', {}).get('duration', 4.0))
 PIERCE_MAX_TARGETS = (ITEMS_CONFIG.get('prurazny_laser') or {}).get('max_targets', 3)
 
 # TEST: předměty v zásobě od startu (prázdná / chybějící sekce = normální hra)
@@ -119,6 +122,8 @@ ENEMY_TYPES = {
     'prudic': Prudic,
     'ufo': Ufo,
     'snake': Snake,
+    'pancernik': Pancernik,
+    'beran': Beran,
 }
 ENEMY_CONFIG = CONFIG['enemies_config']
 
@@ -140,9 +145,15 @@ BaseEnemy.SCREEN_HEIGHT = SCREEN_HEIGHT
 for enemy_type_name, EnemyClass in ENEMY_TYPES.items():
     if enemy_type_name in ENEMY_CONFIG:
         enemy_cfg = ENEMY_CONFIG[enemy_type_name]
-        # Nastav MAX_HEALTH z configu, pokud existuje
-        if 'max_health' in enemy_cfg:
-            EnemyClass.MAX_HEALTH = enemy_cfg['max_health']
+        # Společné parametry: config má přednost před výchozími hodnotami ve třídě
+        for cfg_key, attr in (('radius', 'RADIUS'),
+                              ('speed', 'SPEED'),
+                              ('scale_multiplier', 'SCALE_MULTIPLIER'),
+                              ('animation_frame_duration', 'ANIMATION_FRAME_DURATION'),
+                              ('movement_direction_change_time', 'DIRECTION_CHANGE_TIME_RANGE'),
+                              ('max_health', 'MAX_HEALTH')):
+            if cfg_key in enemy_cfg:
+                setattr(EnemyClass, attr, enemy_cfg[cfg_key])
         # Nastav animation_path z configu (pro GIF nebo PNG)
         if 'animation_path' in enemy_cfg:
             animation_path = enemy_cfg['animation_path']
@@ -159,6 +170,14 @@ for enemy_type_name, EnemyClass in ENEMY_TYPES.items():
 # Had má vlastní sadu parametrů (velikosti, články, vlnění)
 if 'snake' in ENEMY_CONFIG:
     Snake.apply_config(ENEMY_CONFIG['snake'])
+
+# Pancerník má vlastní parametry (dva obrázky, rychlost a pancíř po naštvání)
+if 'pancernik' in ENEMY_CONFIG:
+    Pancernik.apply_config(ENEMY_CONFIG['pancernik'])
+
+# Beran: časy bloudění/míření, rychlost a volba směru výpadu
+if 'beran' in ENEMY_CONFIG:
+    Beran.apply_config(ENEMY_CONFIG['beran'])
 
 # ============================================================================
 # HUDEBNÍ SYSTÉM
@@ -253,7 +272,9 @@ class Game(arcade.Window):
         self.player.update_color(self.is_day, DAY_ROBOT_COLOR, NIGHT_ROBOT_COLOR)
         
         # Miny
-        self.mine_list = arcade.SpriteList(use_spatial_hash=True)
+        # Bez spatial hash: min je jen pár a naváděné se hýbou. Dotaz do hashe počítal pro
+        # každého nepřítele každý snímek 4× jeho kolizní obrys - dražší než prosté porovnání.
+        self.mine_list = arcade.SpriteList(use_spatial_hash=False)
         
         # Časovač pro blikání min
         self.blink_timer = 0
@@ -326,12 +347,26 @@ class Game(arcade.Window):
         self.waves = []
         self.init_waves()
         
-        # FPS tracking
+        # FPS tracking (hodnota se obnovuje 2× za sekundu, ať se text nepřesází každý snímek)
         self.fps_display = 0
         self.fps_timer = 0
-        
+
+        # Texty HUD (cache arcade.Text místo pomalého arcade.draw_text)
+        self.hud = HudText()
+        # Boční panel výběru předmětu - tvar je neměnný, sestaví se jednou
+        self.item_panel_shapes = self._build_item_panel_shapes()
+
         # Menu systém
         self.menu = GameMenu(SCREEN_WIDTH, SCREEN_HEIGHT)
+        self._build_help_pages()
+
+        # Jméno hráče - při startu se zeptáme (předvyplní se jméno z minula)
+        self.player_name = highscore.load_last_name()
+        self.name_entry = NameEntry(SCREEN_WIDTH, SCREEN_HEIGHT, self.player_name,
+                                    highscore.NAME_MAX_LENGTH)
+        self._build_highscore_page()
+        # Online high score: odešli neodeslané výsledky a načti tabulku (na pozadí)
+        highscore.refresh_online()
         
         # Hudba
         self.music_files = MUSIC_FILES
@@ -350,6 +385,93 @@ class Game(arcade.Window):
         if self.music_files:
             self.play_song_at_index(self.current_music_index)
     
+    def _build_help_pages(self):
+        """Stránky menu "Popis nepřátel" a "Popis bonusů" (texty v napoveda.py)"""
+        values = {
+            "prudic_health": ENEMY_CONFIG.get('prudic', {}).get('max_health', 5),
+            "ufo_start": f"{ENEMY_CONFIG.get('ufo', {}).get('start_time', 30):g}",
+            "snake_segments": ENEMY_CONFIG.get('snake', {}).get('segment_count', 4),
+            "pancernik_health": Pancernik.MAX_HEALTH,
+            "pancernik_angry_health": Pancernik.ANGRY_HEALTH,
+            "beran_aim_time": f"{Beran.AIM_TIME:g}",
+            "beran_health": Beran.MAX_HEALTH,
+            "decoy_duration": f"{DECOY_DURATION:g}",
+            "brake_duration": f"{TIME_BRAKE_DURATION:g}",
+            "brake_percent": round(TIME_BRAKE_FACTOR * 100),
+            "pierce_targets": PIERCE_MAX_TARGETS,
+        }
+
+        enemy_entries = []
+        for info in ENEMY_HELP:
+            EnemyClass = ENEMY_TYPES.get(info["key"])
+            if EnemyClass is None:
+                continue
+            textures = EnemyClass._load_cached_animations()
+            enemy_entries.append({
+                "name": info["name"],
+                "texture": textures[0] if textures else None,
+                "text": info["text"].format(**values),
+            })
+
+        bonus_entries = []
+        for info in BONUS_HELP:
+            try:
+                texture = arcade.load_texture(info["image"])
+            except Exception as e:
+                print(f"VAROVÁNÍ: Nelze načíst obrázek bonusu {info['image']}: {e}")
+                texture = None
+            bonus_entries.append({
+                "name": info["name"],
+                "texture": texture,
+                "tag": "PŘEDMĚT - vyber kolečkem myši" if info["item"] else "TRVALÝ BONUS",
+                "tag_color": (150, 200, 255) if info["item"] else (100, 255, 100),
+                "text": info["text"].format(**values),
+            })
+
+        self.menu.set_page("Popis nepřátel",
+                           InfoPage("NEPŘÁTELÉ", enemy_entries, SCREEN_WIDTH, SCREEN_HEIGHT,
+                                    text_size=16, max_icon=140))
+        self.menu.set_page("Popis bonusů",
+                           InfoPage("BONUSY", bonus_entries, SCREEN_WIDTH, SCREEN_HEIGHT))
+
+    def current_cannon_length(self):
+        """Viditelná délka děla - v noci postupně zmizí (pro vykreslení i srážky)"""
+        if self.is_day:
+            return CANNON_LENGTH
+        fade_progress = self.cannon_fade_timer / self.cannon_fade_time
+        return CANNON_LENGTH * (1 - fade_progress)
+
+    def _build_highscore_page(self):
+        """(Znovu) sestav stránku High score z uložených výsledků"""
+        scores = highscore.all_scores()
+        tables = [
+            ("DOSPĚLÍ", highscore.scores_for(scores, highscore.DIFFICULTY_ADULT)),
+            ("DĚTI", highscore.scores_for(scores, highscore.DIFFICULTY_KIDS)),
+        ]
+        self.menu.set_page("High score", HighScorePage(
+            tables, SCREEN_WIDTH, SCREEN_HEIGHT,
+            current_name=self.player_name, time_formatter=highscore.format_time,
+            date_formatter=highscore.format_date, status=highscore.online_status()))
+
+    def _record_score(self):
+        """Zapiš výsledek právě skončené hry do high score"""
+        highscore.add_score(self.player_name, self.score, self.game_time, self.difficulty_name)
+        self._build_highscore_page()
+
+    def _confirm_player_name(self):
+        """Enter v okně jména - ulož jméno a pusť hru"""
+        name = self.name_entry.confirm()
+        if name is None:
+            return
+        self.player_name = name
+        highscore.save_last_name(name)
+        self._build_highscore_page()
+
+    def on_text(self, text):
+        """Psaní textu (jen pro zadání jména)"""
+        if self.name_entry.active:
+            self.name_entry.add_text(text)
+
     def on_draw(self):
         """Vykreslení na obrazovku"""
         # Nastav barvu pozadí
@@ -371,6 +493,11 @@ class Game(arcade.Window):
         for mine in self.mine_list:
             mine.draw_core(blink_on)
         
+        # Dráhy výpadů (Beran) - pod nepřáteli
+        for enemy in self.enemy_list:
+            if enemy.HAS_OVERLAY:
+                enemy.draw_overlay()
+
         # Vykresli nepřátele
         self.enemy_list.draw()
 
@@ -403,10 +530,7 @@ class Game(arcade.Window):
             cannon_start_y = self.player.center_y + PERIMETER_RADIUS * math.sin(angle_rad)
             
             # Vypočítej délku děla
-            current_cannon_length = CANNON_LENGTH
-            if not self.is_day:
-                fade_progress = self.cannon_fade_timer / self.cannon_fade_time
-                current_cannon_length = CANNON_LENGTH * (1 - fade_progress)
+            current_cannon_length = self.current_cannon_length()
             
             cannon_end_x = self.player.center_x + (PERIMETER_RADIUS + current_cannon_length) * math.cos(angle_rad)
             cannon_end_y = self.player.center_y + (PERIMETER_RADIUS + current_cannon_length) * math.sin(angle_rad)
@@ -513,7 +637,8 @@ class Game(arcade.Window):
         self.draw_item_selector()
 
         # Zobraz "F1 menu" vlevo nahoře
-        arcade.draw_text(
+        self.hud.draw(
+            "f1_menu",
             "F1 menu",
             10,
             SCREEN_HEIGHT - 30,
@@ -522,13 +647,13 @@ class Game(arcade.Window):
             anchor_x="left",
             anchor_y="center"
         )
-        
-        # Zobraz FPS vpravo pod časem
-        fps = arcade.get_fps()
+
+        # Zobraz FPS vpravo pod časem (hodnota se obnovuje v on_update 2× za sekundu)
         fps_text_x = SCREEN_WIDTH - 200
         fps_text_y = SCREEN_HEIGHT - 90  # Pod časem (čas je na -65)
-        arcade.draw_text(
-            f"FPS: {fps:.1f}",
+        self.hud.draw(
+            "fps",
+            f"FPS: {self.fps_display:.1f}",
             fps_text_x,
             fps_text_y,
             (100, 100, 100),
@@ -539,6 +664,9 @@ class Game(arcade.Window):
         
         # Vykresli menu (pokud je viditelné)
         self.menu.draw()
+
+        # Okno pro zadání jména (při startu hry)
+        self.name_entry.draw()
     
     def draw_cannon_bar(self):
         """Vykreslí progress bar pro dobití děla (den)"""
@@ -557,7 +685,8 @@ class Game(arcade.Window):
         text_x = bar_x - bar_width // 2 - 150
         text_y = bar_y
         
-        arcade.draw_text(
+        self.hud.draw(
+            "cannon_bar",
             text_label,
             text_x, text_y,
             text_color,
@@ -609,7 +738,8 @@ class Game(arcade.Window):
         text_x = bar_x - bar_width // 2 - 150
         text_y = bar_y
         
-        arcade.draw_text(
+        self.hud.draw(
+            "battery_bar",
             text_label,
             text_x, text_y,
             text_color,
@@ -655,7 +785,8 @@ class Game(arcade.Window):
             # Přidej symbol hudby
             song_text = f"♪ {self.current_song_name} ♪"
             
-            arcade.draw_text(
+            self.hud.draw(
+                "song_name",
                 song_text,
                 text_x, text_y,
                 text_color,
@@ -673,7 +804,8 @@ class Game(arcade.Window):
         score_text = f"Skóre: {self.score}"
         text_color = NIGHT_ROBOT_COLOR
         
-        arcade.draw_text(
+        self.hud.draw(
+            "score",
             score_text,
             text_x, text_y,
             text_color,
@@ -687,7 +819,8 @@ class Game(arcade.Window):
         milliseconds = int((self.game_time - seconds) * 1000)
         time_text = f"Čas: {seconds},{milliseconds:03d}s"
         
-        arcade.draw_text(
+        self.hud.draw(
+            "game_time",
             time_text,
             text_x, text_y - 25,
             text_color,
@@ -712,7 +845,8 @@ class Game(arcade.Window):
         else:
             text_color = (100, 100, 100)
         
-        arcade.draw_text(
+        self.hud.draw(
+            "light_bomb",
             bomb_text,
             text_x, text_y,
             text_color,
@@ -735,7 +869,8 @@ class Game(arcade.Window):
         has_extra_life = "extra_zivot" in self.collected_bonus_types
         lives_status = "ano" if has_extra_life else "ne"
         lives_color = color_active if has_extra_life else color_inactive
-        arcade.draw_text(
+        self.hud.draw(
+            "bonus_extra_zivot",
             f"Extra život: {lives_status}",
             text_x, base_y,
             lives_color,
@@ -748,7 +883,8 @@ class Game(arcade.Window):
         has_miny_bonus = "miny" in self.collected_bonus_types
         miny_status = "ano" if has_miny_bonus else "ne"
         miny_color = color_active if has_miny_bonus else color_inactive
-        arcade.draw_text(
+        self.hud.draw(
+            "bonus_miny",
             f"Extra miny: {miny_status}",
             text_x, base_y - line_height,
             miny_color,
@@ -761,7 +897,8 @@ class Game(arcade.Window):
         has_shockwave_bonus = "shockwave" in self.collected_bonus_types
         shockwave_status = "ano" if has_shockwave_bonus else "ne"
         shockwave_color = color_active if has_shockwave_bonus else color_inactive
-        arcade.draw_text(
+        self.hud.draw(
+            "bonus_shockwave",
             f"Shockwave bonus: {shockwave_status}",
             text_x, base_y - line_height * 2,
             shockwave_color,
@@ -774,7 +911,8 @@ class Game(arcade.Window):
         has_cannon_bonus = "kanon" in self.collected_bonus_types
         cannon_status = "ano" if has_cannon_bonus else "ne"
         cannon_color = color_active if has_cannon_bonus else color_inactive
-        arcade.draw_text(
+        self.hud.draw(
+            "bonus_kanon",
             f"Druhé dělo: {cannon_status}",
             text_x, base_y - line_height * 3,
             cannon_color,
@@ -787,7 +925,8 @@ class Game(arcade.Window):
         has_guided_mines = "navadene_miny" in self.collected_bonus_types
         guided_status = "ano" if has_guided_mines else "ne"
         guided_color = color_active if has_guided_mines else color_inactive
-        arcade.draw_text(
+        self.hud.draw(
+            "bonus_navadene_miny",
             f"Naváděné miny: {guided_status}",
             text_x, base_y - line_height * 4,
             guided_color,
@@ -799,7 +938,8 @@ class Game(arcade.Window):
         # 6. Průrazný laser (zbývající výstřely)
         pierce_status = "ano" if self.has_pierce_laser else "ne"
         pierce_color = color_active if self.has_pierce_laser else color_inactive
-        arcade.draw_text(
+        self.hud.draw(
+            "bonus_prurazny_laser",
             f"Průrazný laser: {pierce_status}",
             text_x, base_y - line_height * 5,
             pierce_color,
@@ -815,12 +955,43 @@ class Game(arcade.Window):
         alpha = 90 + int(60 * (math.sin(self.game_time * 6) + 1) / 2)
         arcade.draw_lbwh_rectangle_outline(4, 4, SCREEN_WIDTH - 8, SCREEN_HEIGHT - 8,
                                            (*TIME_BRAKE_COLOR, alpha), 8)
-        arcade.draw_text(
+        self.hud.draw(
+            "time_brake",
             f"Časová brzda {self.time_brake_timer:.1f}s",
             SCREEN_WIDTH // 2, 30,
             TIME_BRAKE_COLOR, 16,
             anchor_x="center", anchor_y="center", bold=True
         )
+
+    def _item_panel_geometry(self):
+        """Rozměry bočního panelu předmětů: (cx, cy, panel_top, panel_bottom)"""
+        panel_width = 120
+        cx = SCREEN_WIDTH - panel_width // 2 - 4
+        cy = SCREEN_HEIGHT // 2
+        return cx, cy, cy + 115, cy - 125
+
+    def _build_item_panel_shapes(self):
+        """Sestav tvar bočního panelu jednou (draw_polygon_filled by ho každý snímek
+        znovu rozkládal na trojúhelníky)."""
+        _, _, panel_top, panel_bottom = self._item_panel_geometry()
+        panel_left = SCREEN_WIDTH - 120 - 8
+        # Zaoblené jsou jen levé rohy (do hrací plochy), pravá strana je přilepená k okraji
+        corner_r = 14
+        outline = [(SCREEN_WIDTH + 4, panel_top)]
+        for corner_x, corner_y, start_deg in ((panel_left + corner_r, panel_top - corner_r, 90),
+                                              (panel_left + corner_r, panel_bottom + corner_r, 180)):
+            for step in range(9):
+                a = math.radians(start_deg + step * 90 / 8)
+                outline.append((corner_x + corner_r * math.cos(a), corner_y + corner_r * math.sin(a)))
+        outline.append((SCREEN_WIDTH + 4, panel_bottom))
+
+        shapes = arcade.shape_list.ShapeElementList()
+        shapes.append(arcade.shape_list.create_polygon(outline, (25, 25, 35, 220)))
+        shapes.append(arcade.shape_list.create_line_strip(outline, (130, 130, 150), 2))
+        shapes.append(arcade.shape_list.create_line(panel_left + 8, panel_top - 26,
+                                                    SCREEN_WIDTH - 10, panel_top - 26,
+                                                    (80, 80, 95), 1))
+        return shapes
 
     def draw_item_selector(self):
         """Předmět vybraný kolečkem myši - pravý okraj obrazovky.
@@ -835,29 +1006,12 @@ class Game(arcade.Window):
         if key is None or (key not in available and self.item_use_timer <= 0):
             return
 
-        panel_width = 120
-        cx = SCREEN_WIDTH - panel_width // 2 - 4
-        cy = SCREEN_HEIGHT // 2
+        cx, cy, panel_top, panel_bottom = self._item_panel_geometry()
         icon_size = 72
 
-        # Boční panel (HUD) - tmavé pozadí s rámečkem, aby nesplýval s herní plochou
-        panel_left = SCREEN_WIDTH - panel_width - 8
-        panel_bottom = cy - 125
-        panel_top = cy + 115
-        # Zaoblené jsou jen levé rohy (do hrací plochy), pravá strana je přilepená k okraji
-        corner_r = 14
-        outline = [(SCREEN_WIDTH + 4, panel_top)]
-        for corner_x, corner_y, start_deg in ((panel_left + corner_r, panel_top - corner_r, 90),
-                                              (panel_left + corner_r, panel_bottom + corner_r, 180)):
-            for step in range(9):
-                a = math.radians(start_deg + step * 90 / 8)
-                outline.append((corner_x + corner_r * math.cos(a), corner_y + corner_r * math.sin(a)))
-        outline.append((SCREEN_WIDTH + 4, panel_bottom))
-        arcade.draw_polygon_filled(outline, (25, 25, 35, 220))
-        arcade.draw_line_strip(outline, (130, 130, 150), 2)
-        arcade.draw_line(panel_left + 8, panel_top - 26, SCREEN_WIDTH - 10, panel_top - 26,
-                         (80, 80, 95), 1)
-        arcade.draw_text("PŘEDMĚT", cx, panel_top - 13, (150, 150, 165), 10,
+        # Boční panel (HUD) - tvar je předpočítaný v _build_item_panel_shapes
+        self.item_panel_shapes.draw()
+        self.hud.draw("item_title", "PŘEDMĚT", cx, panel_top - 13, (150, 150, 165), 10,
                          anchor_x="center", anchor_y="center", bold=True)
 
         # Animace použití: ikona naroste a vrátí se (0 -> 1 -> 0)
@@ -879,11 +1033,11 @@ class Game(arcade.Window):
         # Počet kusů
         count = self.item_count(key)
         if count > 1:
-            arcade.draw_text(f"×{count}", cx + icon_size // 2, cy - icon_size // 2,
+            self.hud.draw("item_count", f"×{count}", cx + icon_size // 2, cy - icon_size // 2,
                              arcade.color.WHITE, 14, anchor_x="right", anchor_y="center", bold=True)
 
         # Název
-        arcade.draw_text(ITEM_NAMES[key], cx, panel_bottom + 14,
+        self.hud.draw("item_name", ITEM_NAMES[key], cx, panel_bottom + 14,
                          (190, 190, 190), 10, anchor_x="center", anchor_y="center")
 
         # Šipky jen když je z čeho vybírat
@@ -955,6 +1109,21 @@ class Game(arcade.Window):
     
     def on_update(self, delta_time):
         """Update logiky hry"""
+        # Hodnota FPS pro HUD - obnovuj jen 2× za sekundu
+        self.fps_timer += delta_time
+        if self.fps_timer >= 0.5:
+            self.fps_timer = 0
+            self.fps_display = arcade.get_fps()
+
+        # Online high score dorazil z vlákna na pozadí - přestav stránku (v hlavním vlákně)
+        if highscore.poll_online():
+            self._build_highscore_page()
+
+        # Zadávání jména - hra stojí, hraje jen hudba
+        if self.name_entry.active:
+            self.update_music(delta_time)
+            return
+
         # Pokud je menu otevřené, zastavíme game loop
         if self.menu.visible:
             # Pouze aktualizuj hudbu (aby hrála i v menu)
@@ -1099,6 +1268,10 @@ class Game(arcade.Window):
                 
                 # Pokud okraj vlny dosáhne okraje nepřítele, zničit ho
                 if distance <= self.light_bomb_radius_current + visual_radius:
+                    # Odolný nepřítel (Pancerník) přežije a naštve se
+                    if getattr(enemy, 'BOMB_RESISTANT', False):
+                        enemy.on_light_bomb()
+                        continue
                     # Instakill - udělí damage = max_health
                     damage = getattr(enemy, 'MAX_HEALTH', 1)
                     if enemy.take_damage(damage):
@@ -1132,6 +1305,9 @@ class Game(arcade.Window):
                 
                 # Pokud okraj vlny dosáhne okraje nepřítele, zničit ho
                 if distance <= self.respawn_bomb_radius_current + visual_radius:
+                    if getattr(enemy, 'BOMB_RESISTANT', False):
+                        enemy.on_light_bomb()
+                        continue
                     damage = getattr(enemy, 'MAX_HEALTH', 1)
                     if enemy.take_damage(damage):
                         self.score += 1
@@ -1259,68 +1435,64 @@ class Game(arcade.Window):
             
             hit_mines = arcade.check_for_collision_with_list(enemy, self.mine_list)
             
-            if hit_mines:
-                # Udeř nepřítele (pokud zemře, odstraň ho a bonus)
+            # Každá mina = jeden zásah (stejně jako laser): ubere 1 život a zmizí.
+            # Chráněné články hada zásah pohltí (take_damage vrátí False) - mina se i tak spotřebuje.
+            for mine in hit_mines:
+                if mine in mines_to_remove:
+                    continue  # Tuhle minu už v tomto snímku spotřeboval jiný nepřítel
+                if enemy.exploding:
+                    break  # Předchozí mina ho zabila - zbylé miny zůstanou ležet
+                mines_to_remove.append(mine)
                 if enemy.take_damage(1):
                     enemies_to_remove.append(enemy)
                     self.score += 1
                     self.spawn_bonus_from_enemy(enemy)
-                
-                # Odstraň miny (jen pokud nepřítel zemřel, jinak jen poškození)
-                if enemy.health <= 0:
-                    for mine in hit_mines:
-                        if mine not in mines_to_remove:
-                            mines_to_remove.append(mine)
-                # Had pohltí naváděné miny, které narazí do jeho chráněné části (vyjdou vniveč)
-                elif getattr(getattr(enemy, 'head', enemy), 'LURES_GUIDED_MINES', False):
-                    for mine in hit_mines:
-                        if isinstance(mine, GuidedMine) and mine not in mines_to_remove:
-                            mines_to_remove.append(mine)
         
         for mine in mines_to_remove:
             mine.remove_from_sprite_lists()
         
         # Kolize nepřátel s hráčem
         if not self.player.game_over:
-            hit_enemies = arcade.check_for_collision_with_list(self.player, self.enemy_list)
+            # Vybuchující nepřítel je už mimo hru - nesmí zabít hráče
+            hit_enemies = [enemy for enemy in arcade.check_for_collision_with_list(self.player, self.enemy_list)
+                           if not enemy.exploding]
             
-            # Kolize s kanonem
-            angle_rad = math.radians(self.cannon_angle)
-            cannon_end_x = self.player.center_x + (PERIMETER_RADIUS + CANNON_LENGTH) * math.cos(angle_rad)
-            cannon_end_y = self.player.center_y + (PERIMETER_RADIUS + CANNON_LENGTH) * math.sin(angle_rad)
-            cannon_start_x = self.player.center_x + PERIMETER_RADIUS * math.cos(angle_rad)
-            cannon_start_y = self.player.center_y + PERIMETER_RADIUS * math.sin(angle_rad)
-            
-            cannon_length = math.sqrt((cannon_end_x - cannon_start_x)**2 + (cannon_end_y - cannon_start_y)**2)
-            
-            for enemy in self.enemy_list:
-                if enemy.exploding:
-                    continue
-                
-                dx = cannon_end_x - cannon_start_x
-                dy = cannon_end_y - cannon_start_y
-                
-                px = enemy.center_x - cannon_start_x
-                py = enemy.center_y - cannon_start_y
-                
-                if cannon_length > 0:
-                    t = max(0, min(1, (px * dx + py * dy) / (cannon_length ** 2)))
-                    
-                    closest_x = cannon_start_x + t * dx
-                    closest_y = cannon_start_y + t * dy
-                    
-                    dist = math.sqrt((enemy.center_x - closest_x)**2 + (enemy.center_y - closest_y)**2)
-                    
-                    if dist < (enemy.RADIUS + 5):
-                        if enemy not in hit_enemies:
+            # Kolize s dělem (i s druhým dělem z bonusu, míří opačně)
+            # Délka jako při vykreslení - v noci dělo mizí, neviditelné dělo nesmí zabíjet
+            visible_length = self.current_cannon_length()
+            cannon_angles = [self.cannon_angle]
+            if self.has_second_cannon:
+                cannon_angles.append(self.cannon_angle + 180)
+
+            if visible_length > 0:
+                for cannon_angle in cannon_angles:
+                    angle_rad = math.radians(cannon_angle)
+                    cannon_start_x = self.player.center_x + PERIMETER_RADIUS * math.cos(angle_rad)
+                    cannon_start_y = self.player.center_y + PERIMETER_RADIUS * math.sin(angle_rad)
+                    dx = visible_length * math.cos(angle_rad)
+                    dy = visible_length * math.sin(angle_rad)
+
+                    for enemy in self.enemy_list:
+                        if enemy.exploding or enemy in hit_enemies:
+                            continue
+                        # Nejbližší bod úsečky děla ke středu nepřítele
+                        px = enemy.center_x - cannon_start_x
+                        py = enemy.center_y - cannon_start_y
+                        t = max(0, min(1, (px * dx + py * dy) / (visible_length ** 2)))
+                        dist = math.hypot(px - t * dx, py - t * dy)
+
+                        # Vizuální poloměr nepřítele (jako u laseru a vln) + půl tloušťky děla (5 px)
+                        visual_radius = enemy.RADIUS * getattr(enemy, 'SCALE_MULTIPLIER', 1)
+                        if dist < visual_radius + 2.5:
                             hit_enemies.append(enemy)
-            
+
             # Během respawn bomby je hráč chráněn
             if hit_enemies and not self.respawn_bomb_active:
                 if self.extra_lives > 0:
                     # Spotřebuj extra život a respawnuj
                     self.use_extra_life()
                 else:
+                    self._record_score()
                     self.player.start_game_over()
         
         # Aktualizuj hudbu
@@ -1331,6 +1503,10 @@ class Game(arcade.Window):
     
     def add_enemy(self, enemy):
         """Přidej nepřítele do hry (u hada přidá i všechny jeho články)"""
+        # Každý, kdo může pronásledovat hráče (Prudič, Pancéřník...), potřebuje odkaz
+        # na hráče - ať už přišel běžným spawnem, nebo vlnou
+        if hasattr(enemy, 'player') and enemy.player is None:
+            enemy.player = self.player
         if isinstance(enemy, Snake):
             enemy.player = self.player
             # Články přidej dřív než hlavu, aby se hlava kreslila navrch
@@ -1388,7 +1564,7 @@ class Game(arcade.Window):
             enemy.player = self.player
         
         # Pokud je to Prudic (player_seeking), nastav reference na hráče
-        if enemy.MOVEMENT_TYPE == "player_seeking":
+        if enemy.MOVEMENT_TYPE in ("player_seeking", "wander"):
             enemy.player = self.player
         
         # Pokud je to postranní pohyb (krab), nastav optimální směr
@@ -1584,9 +1760,7 @@ class Game(arcade.Window):
         if self.decoy_count > 0 and len(self.decoy_list) == 0:
             self.decoy_count -= 1
             # Dělo hologramu vypadá stejně jako to hráčovo v tuto chvíli (v noci zatažené)
-            cannon_length = CANNON_LENGTH
-            if not self.is_day:
-                cannon_length = CANNON_LENGTH * (1 - self.cannon_fade_timer / self.cannon_fade_time)
+            cannon_length = self.current_cannon_length()
             decoy = Decoy(
                 self.player.center_x, self.player.center_y,
                 ROBOT_RADIUS, PERIMETER_RADIUS,
@@ -1611,6 +1785,10 @@ class Game(arcade.Window):
         if TEST_START_ITEMS.get('bomba'):
             self.light_bomb_count = int(TEST_START_ITEMS['bomba'])
             self.collected_bonus_types.add("bomba")
+        # Nepřátelé od startu (např. "pancernik: 1")
+        for enemy_type in ENEMY_TYPES:
+            for _ in range(int(TEST_START_ITEMS.get(enemy_type, 0) or 0)):
+                self.spawn_enemy(enemy_type)
         print(f"🧪 TEST předměty: návnada={self.decoy_count}, brzda={self.time_brake_count}, "
               f"průrazný laser={self.has_pierce_laser}, bomba={self.light_bomb_count}")
 
@@ -1741,6 +1919,9 @@ class Game(arcade.Window):
     
     def on_mouse_motion(self, x, y, dx, dy):
         """Pohyb myši"""
+        if self.name_entry.active:
+            return
+
         # V menu aktualizuj výběr podle pozice myši
         if self.menu.visible:
             self.menu.select_by_mouse(x, y)
@@ -2144,8 +2325,15 @@ class Game(arcade.Window):
     
     def on_mouse_press(self, x, y, button, modifiers):
         """Kliknutí myši"""
+        if self.name_entry.active:
+            return
+
         # V menu - kliknutí aktivuje vybranou položku
         if self.menu.visible:
+            # Otevřená informační stránka - kliknutí vrátí do menu
+            if self.menu.active_page is not None:
+                self.menu.close_page()
+                return
             if button == arcade.MOUSE_BUTTON_LEFT:
                 # Nejdřív aktualizuj výběr podle pozice
                 if self.menu.select_by_mouse(x, y):
@@ -2188,7 +2376,7 @@ class Game(arcade.Window):
     
     def on_mouse_scroll(self, x, y, scroll_x, scroll_y):
         """Kolečko myši - výběr předmětu (nahoru = předchozí, dolů = další)"""
-        if self.menu.visible or self.player.game_over:
+        if self.name_entry.active or self.menu.visible or self.player.game_over:
             return
         if scroll_y > 0:
             self.cycle_item(-1)
@@ -2197,6 +2385,15 @@ class Game(arcade.Window):
 
     def on_key_press(self, key, modifiers):
         """Stisknutí klávesy"""
+        # Zadávání jména - znaky chodí přes on_text, tady jen Enter a Backspace.
+        # Ostatní klávesy (W, E, F1...) se ignorují, aby se při psaní nepřepínala hudba.
+        if self.name_entry.active:
+            if key in (arcade.key.ENTER, arcade.key.NUM_ENTER):
+                self._confirm_player_name()
+            elif key == arcade.key.BACKSPACE:
+                self.name_entry.backspace()
+            return
+
         # F1 - otevření/zavření menu
         if key == arcade.key.F1:
             self.menu.toggle()
@@ -2240,6 +2437,12 @@ class Game(arcade.Window):
     
     def _handle_menu_keys(self, key):
         """Zpracování kláves v menu"""
+        # Otevřená informační stránka - ESC / Enter / Backspace vrátí do menu
+        if self.menu.active_page is not None:
+            if key in (arcade.key.ESCAPE, arcade.key.ENTER, arcade.key.BACKSPACE):
+                self.menu.close_page()
+            return
+
         # ESC - zavření menu
         if key == arcade.key.ESCAPE:
             self.menu.hide()
@@ -2282,6 +2485,10 @@ class Game(arcade.Window):
         if result is None:
             return
         
+        # High score - při otevření stránky načti čerstvá online data
+        if result == "page_High score":
+            highscore.refresh_online()
+
         # Konec hry
         if result == "action_Konec hry":
             arcade.close_window()

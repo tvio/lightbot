@@ -2,6 +2,7 @@
 LightBot - Player a Mine sprites
 """
 import arcade
+from infrastruktura import soft_circle_texture
 
 
 class Player(arcade.Sprite):
@@ -17,7 +18,7 @@ class Player(arcade.Sprite):
             max_shockwave_charges: Maximální počet shockwave vln
         """
         # Vytvoř texturu pro hráče (bílý kruh)
-        player_texture = arcade.make_soft_circle_texture(
+        player_texture = soft_circle_texture(
             radius * 2,
             arcade.color.WHITE,
             outer_alpha=255
@@ -51,7 +52,7 @@ class Player(arcade.Sprite):
             else:
                 color = arcade.color.ORANGE_RED  # Jasnější červená
                 
-            red_texture = arcade.make_soft_circle_texture(
+            red_texture = soft_circle_texture(
                 self.radius * 2,
                 color,
                 outer_alpha=255
@@ -66,7 +67,7 @@ class Player(arcade.Sprite):
             else:
                 color = night_color
             
-            new_texture = arcade.make_soft_circle_texture(
+            new_texture = soft_circle_texture(
                 self.radius * 2,
                 color,
                 outer_alpha=255
@@ -87,7 +88,7 @@ class Mine(arcade.Sprite):
             core_radius: Poloměr červeného středu
         """
         # Vytvoř texturu pro minu
-        mine_texture = arcade.make_soft_circle_texture(
+        mine_texture = soft_circle_texture(
             radius * 2,
             arcade.color.BLUE,
             outer_alpha=255
@@ -131,7 +132,7 @@ class GuidedMine(arcade.Sprite):
             core_radius: Poloměr červeného středu
         """
         # Vytvoř texturu pro minu (zelená pro naváděnou)
-        mine_texture = arcade.make_soft_circle_texture(
+        mine_texture = soft_circle_texture(
             radius * 2,
             arcade.color.LIME_GREEN,
             outer_alpha=255
@@ -314,7 +315,7 @@ class BonusBomba(arcade.Sprite):
         except Exception as e:
             print(f"CHYBA: Nelze načíst bonus_bomba.png: {e}")
             # Fallback - žlutý kruh
-            bonus_texture = arcade.make_soft_circle_texture(
+            bonus_texture = soft_circle_texture(
                 self.RADIUS * 2,
                 arcade.color.GOLD,
                 outer_alpha=255
@@ -353,7 +354,7 @@ class BonusMiny(arcade.Sprite):
         except Exception as e:
             print(f"CHYBA: Nelze načíst bonus_pocet_min.png: {e}")
             # Fallback - modrý kruh
-            bonus_texture = arcade.make_soft_circle_texture(
+            bonus_texture = soft_circle_texture(
                 self.RADIUS * 2,
                 arcade.color.BLUE,
                 outer_alpha=255
@@ -392,7 +393,7 @@ class BonusShockwave(arcade.Sprite):
         except Exception as e:
             print(f"CHYBA: Nelze načíst bonus_shockwave.png: {e}")
             # Fallback - bílý kruh
-            bonus_texture = arcade.make_soft_circle_texture(
+            bonus_texture = soft_circle_texture(
                 self.RADIUS * 2,
                 arcade.color.WHITE,
                 outer_alpha=255
@@ -431,7 +432,7 @@ class BonusExtraZivot(arcade.Sprite):
         except Exception as e:
             print(f"CHYBA: Nelze načíst bonus_extra_zivot.png: {e}")
             # Fallback - zelený kruh
-            bonus_texture = arcade.make_soft_circle_texture(
+            bonus_texture = soft_circle_texture(
                 self.RADIUS * 2,
                 arcade.color.GREEN,
                 outer_alpha=255
@@ -470,7 +471,7 @@ class BonusKanon(arcade.Sprite):
         except Exception as e:
             print(f"CHYBA: Nelze načíst bonus_kanon.png: {e}")
             # Fallback - oranžový kruh
-            bonus_texture = arcade.make_soft_circle_texture(
+            bonus_texture = soft_circle_texture(
                 self.RADIUS * 2,
                 arcade.color.ORANGE,
                 outer_alpha=255
@@ -509,7 +510,7 @@ class BonusNavadeneMiny(arcade.Sprite):
         except Exception as e:
             print(f"CHYBA: Nelze načíst bonus_navadene_miny.png: {e}")
             # Fallback - zelený kruh
-            bonus_texture = arcade.make_soft_circle_texture(
+            bonus_texture = soft_circle_texture(
                 self.RADIUS * 2,
                 arcade.color.LIME_GREEN,
                 outer_alpha=255
@@ -541,7 +542,7 @@ class ImageBonus(arcade.Sprite):
                 self.scale = (self.RADIUS * 2) / max(self.texture.width, self.texture.height)
         except Exception as e:
             print(f"CHYBA: Nelze načíst {self.IMAGE_PATH}: {e}")
-            bonus_texture = arcade.make_soft_circle_texture(
+            bonus_texture = soft_circle_texture(
                 self.RADIUS * 2, self.FALLBACK_COLOR, outer_alpha=255
             )
             super().__init__(bonus_texture, center_x=x, center_y=y)
@@ -587,7 +588,7 @@ class Decoy(arcade.Sprite):
     def __init__(self, x: float, y: float, radius: int, perimeter_radius: int,
                  cannon_angle: float, cannon_length: float, second_cannon: bool,
                  duration: float):
-        texture = arcade.make_soft_circle_texture(radius * 2, self.COLOR, outer_alpha=255)
+        texture = soft_circle_texture(radius * 2, self.COLOR, outer_alpha=255)
         super().__init__(texture, center_x=x, center_y=y)
         self.perimeter_radius = perimeter_radius
         self.cannon_angle = cannon_angle
