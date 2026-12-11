@@ -115,6 +115,14 @@ class Beran(BaseEnemy):
     def _start_charge(self):
         self.state = CHARGE
 
+    def start_charge_to(self, target_x: float, target_y: float):
+        """Hned zamiř na zadaný bod (Beran wave) - po AIM_TIME vyrazí, pak normálně bloudí"""
+        self.state = AIM
+        self.state_timer = self.AIM_TIME
+        self.charge_target = (target_x, target_y)
+        self.heading = math.atan2(target_y - self.center_y, target_x - self.center_x)
+        self.angle = -math.degrees(self.heading)
+
     # ------------------------------------------------------------------
     # Volba směru výpadu
     # ------------------------------------------------------------------

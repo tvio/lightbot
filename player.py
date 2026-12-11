@@ -36,8 +36,16 @@ class Player(arcade.Sprite):
         self.max_shockwave_charges = max_shockwave_charges
         self.shockwave_charges = max_shockwave_charges
     
+    def set_body_color(self, color: tuple):
+        """Nastav barvu robota (plynulý přechod den/noc). Nová textura jen při změně barvy."""
+        if self.game_over or color == getattr(self, "_body_color", None):
+            return
+        self.texture = soft_circle_texture(self.radius * 2, color, outer_alpha=255)
+        self._body_color = color
+
     def start_game_over(self):
         """Začni konec hry - zčervení a blikání"""
+        self._body_color = None  # Červená textura přepíše barvu - po restartu nastav znovu
         self.game_over = True
         self.explode_timer = 0.5  # Bliká 0.5 sekundy
         self.blink_state = True
@@ -73,6 +81,7 @@ class Player(arcade.Sprite):
                 outer_alpha=255
             )
             self.texture = new_texture
+            self._body_color = color
 
 
 class Mine(arcade.Sprite):
@@ -574,6 +583,13 @@ class BonusPruraznyLaser(ImageBonus):
     BONUS_TYPE = "prurazny_laser"
     IMAGE_PATH = "pict/bonus_prurazny_laser.png"
     FALLBACK_COLOR = (255, 105, 180)
+
+
+class BonusExtraBaterie(ImageBonus):
+    """Bonus - dvojnásobná baterie: v noci 2x víc shockwave vln"""
+    BONUS_TYPE = "extra_baterie"
+    IMAGE_PATH = "pict/bonus_extra_baterie.png"
+    FALLBACK_COLOR = (80, 220, 120)
 
 
 class Decoy(arcade.Sprite):

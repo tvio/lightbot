@@ -29,6 +29,35 @@ def soft_circle_texture(diameter: int, color, outer_alpha: int = 255) -> arcade.
     return texture
 
 
+_radial_glow_cache: Dict[tuple, arcade.Texture] = {}
+
+
+def radial_glow_texture(radius: int, color, center_alpha: int) -> arcade.Texture:
+    """Měkká kruhová záře (průhlednost klesá od středu k okraji), vyrobená jen jednou.
+
+    Hit box se počítá jen jako obdélník - záře se nikdy nekontroluje na kolize.
+    """
+    key = (int(radius), tuple(color), int(center_alpha))
+    texture = _radial_glow_cache.get(key)
+    if texture is None:
+        from PIL import Image
+        size = int(radius) * 2
+        r, g, b = color[:3]
+        alpha_values = []
+        for y in range(size):
+            for x in range(size):
+                t = math.hypot(x + 0.5 - radius, y + 0.5 - radius) / radius
+                alpha_values.append(int(center_alpha * (1 - t) ** 1.5) if t < 1 else 0)
+        image = Image.new("RGBA", (size, size), (r, g, b, 0))
+        alpha = Image.new("L", (size, size))
+        alpha.putdata(alpha_values)
+        image.putalpha(alpha)
+        texture = arcade.Texture(image, hit_box_algorithm=arcade.hitbox.algo_bounding_box,
+                                 hash=f"radial_glow_{key}")
+        _radial_glow_cache[key] = texture
+    return texture
+
+
 class HudText:
     """Náhrada za arcade.draw_text() pro texty, které se kreslí každý snímek.
 
@@ -393,3 +422,110 @@ def calculate_laser_end(
     
     # Fallback (nemělo by nastat)
     return start_x + 1000 * dx, start_y + 1000 * dy
+
+
+# ============================================================================
+# Přesná kolize s hráčem - podle viditelných pixelů
+# ============================================================================
+# Hit box z arcade je osmiúhelník kolem celého obrázku: u hvězdy, kraba s nohama
+# apod. pokrývá i prázdná místa, takže hráč umíral, aniž by se čehokoli dotkl.
+# Tady se kontrolují jen neprůhledné pixely aktuálního snímku (s rotací a škálou).
+
+PIXEL_ALPHA_THRESHOLD = 64    # Od jaké neprůhlednosti je pixel "vidět" (0-255)
+PIXEL_SAMPLE_SPACING = 2.0    # Rozestup vzorků na obrazovce v pixelech
+
+# (id textury, krok) -> (textura, [(x, y) v pixelech textury od středu, y nahoru], max. poloměr)
+_opaque_points_cache: Dict[tuple, tuple] = {}
+
+
+def _opaque_points(texture: arcade.Texture, step: int) -> Tuple[List[Tuple[float, float]], float]:
+    """Neprůhledné pixely textury (každý step-tý), spočítané jen jednou"""
+    key = (id(texture), step)
+    cached = _opaque_points_cache.get(key)
+    if cached is not None and cached[0] is texture:
+        return cached[1], cached[2]
+
+    image = texture.image
+    if image.mode != "RGBA":
+        image = image.convert("RGBA")
+    alpha = image.getchannel("A").load()
+    width, height = image.size
+    half_w, half_h = width / 2, height / 2
+    points = []
+    max_radius = 0.0
+    for y in range(step // 2, height, step):
+        for x in range(step // 2, width, step):
+            if alpha[x, y] >= PIXEL_ALPHA_THRESHOLD:
+                local_x = x + 0.5 - half_w
+                local_y = half_h - (y + 0.5)  # Obrázek má y dolů, svět nahoru
+                points.append((local_x, local_y))
+                max_radius = max(max_radius, math.hypot(local_x, local_y))
+
+    _opaque_points_cache[key] = (texture, points, max_radius)
+    return points, max_radius
+
+
+def _sprite_frame(sprite: arcade.Sprite):
+    """Viditelné body sprite + převod světové souřadnice do jeho (otočeného) rámce.
+
+    Body jsou už vynásobené škálou, takže vzdálenosti vychází v pixelech obrazovky.
+    """
+    scale_x, scale_y = sprite.scale_x, sprite.scale_y
+    max_scale = max(abs(scale_x), abs(scale_y), 1e-6)
+    step = max(1, int(PIXEL_SAMPLE_SPACING / max_scale))
+    points, max_radius = _opaque_points(sprite.texture, step)
+
+    # Stejná rotace jako arcade hit box (úhel sprite je ve směru hodinových ručiček)
+    rad = math.radians(sprite.angle)
+    cos_a, sin_a = math.cos(rad), math.sin(rad)
+    center_x, center_y = sprite.center_x, sprite.center_y
+
+    def to_local(x: float, y: float) -> Tuple[float, float]:
+        dx, dy = x - center_x, y - center_y
+        return dx * cos_a - dy * sin_a, dx * sin_a + dy * cos_a
+
+    return points, scale_x, scale_y, max_radius * max_scale, to_local
+
+
+def sprite_touches_circle(sprite: arcade.Sprite, x: float, y: float, radius: float) -> bool:
+    """Dotýká se viditelná část sprite kruhu (x, y, radius)?"""
+    points, scale_x, scale_y, reach, to_local = _sprite_frame(sprite)
+    if math.hypot(x - sprite.center_x, y - sprite.center_y) > reach + radius:
+        return False  # Rychlé vyřazení - kruh je mimo dosah obrázku
+    local_x, local_y = to_local(x, y)
+    radius_sq = radius * radius
+    for px, py in points:
+        dx = px * scale_x - local_x
+        dy = py * scale_y - local_y
+        if dx * dx + dy * dy < radius_sq:
+            return True
+    return False
+
+
+def sprite_touches_segment(sprite: arcade.Sprite, x1: float, y1: float,
+                           x2: float, y2: float, half_width: float) -> bool:
+    """Dotýká se viditelná část sprite úsečky (x1, y1)-(x2, y2) o tloušťce 2*half_width?"""
+    points, scale_x, scale_y, reach, to_local = _sprite_frame(sprite)
+
+    # Rychlé vyřazení - nejbližší bod úsečky ke středu sprite je mimo dosah obrázku
+    seg_x, seg_y = x2 - x1, y2 - y1
+    length_sq = seg_x * seg_x + seg_y * seg_y
+    if length_sq == 0:
+        return sprite_touches_circle(sprite, x1, y1, half_width)
+    t = max(0.0, min(1.0, ((sprite.center_x - x1) * seg_x + (sprite.center_y - y1) * seg_y) / length_sq))
+    if math.hypot(x1 + t * seg_x - sprite.center_x, y1 + t * seg_y - sprite.center_y) > reach + half_width:
+        return False
+
+    # Úsečka v rámci sprite (rotace zachovává vzdálenosti)
+    ax, ay = to_local(x1, y1)
+    bx, by = to_local(x2, y2)
+    abx, aby = bx - ax, by - ay
+    half_width_sq = half_width * half_width
+    for px, py in points:
+        qx = px * scale_x - ax
+        qy = py * scale_y - ay
+        t = max(0.0, min(1.0, (qx * abx + qy * aby) / length_sq))
+        dx, dy = qx - t * abx, qy - t * aby
+        if dx * dx + dy * dy < half_width_sq:
+            return True
+    return False

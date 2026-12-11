@@ -33,6 +33,11 @@ class BaseEnemy(arcade.Sprite):
     # DECOY: aktivní hologram (Světelná návnada) - pronásledovatelé jdou na něj místo hráče
     TIME_SCALE = 1.0
     DECOY = None
+
+    # Formace z vln (hvězdy): kolikrát ještě smí přeletět obrazovku, než odletí.
+    # None = běžný nepřítel, obíhá přes okraje donekonečna.
+    wave_passes_left: Optional[int] = None
+    FORMATION_MAX_OUTSIDE_FRAMES = 600  # Pojistka: kdo se do 10 s nedostane na obrazovku, zmizí
     
     # Cache pro animace - sdílený mezi všemi instancemi stejného typu
     _animation_cache: Optional[List[arcade.Texture]] = None
@@ -206,8 +211,55 @@ class BaseEnemy(arcade.Sprite):
         elif self.MOVEMENT_TYPE == "player_seeking":
             self._update_player_seeking_movement(delta_time)
     
+    def mark_as_formation(self, passes: int):
+        """Nepřítel z vlny: po `passes` průletech přes obrazovku odletí pryč"""
+        self.wave_passes_left = passes
+        self.wave_entered = False
+        self.wave_outside_frames = 0
+
+    def _handle_formation_edges(self):
+        """Okraje pro formace z vln.
+
+        Dokud nepřítel nevletí na obrazovku, nepřetáčí se (vlny startují za okrajem).
+        Když celý (i s obrázkem) opustí obrazovku, spotřebuje průlet - poslední
+        průlet = zmizí, jinak se objeví za protějším okrajem a vletí znovu.
+        """
+        margin = self.RADIUS * self.SCALE_MULTIPLIER
+        w, h = self.SCREEN_WIDTH, self.SCREEN_HEIGHT
+        x, y = self.center_x, self.center_y
+
+        if not self.wave_entered:
+            if 0 <= x <= w and 0 <= y <= h:
+                self.wave_entered = True
+            else:
+                self.wave_outside_frames += 1
+                if self.wave_outside_frames > self.FORMATION_MAX_OUTSIDE_FRAMES:
+                    self.remove_from_sprite_lists()
+            return
+
+        if -margin <= x <= w + margin and -margin <= y <= h + margin:
+            return  # Ještě je (aspoň trochu) vidět
+
+        self.wave_passes_left -= 1
+        if self.wave_passes_left <= 0:
+            self.remove_from_sprite_lists()
+            return
+        if x < -margin:
+            self.center_x = w + margin
+        elif x > w + margin:
+            self.center_x = -margin
+        if y < -margin:
+            self.center_y = h + margin
+        elif y > h + margin:
+            self.center_y = -margin
+        self.wave_entered = False
+        self.wave_outside_frames = 0
+
     def _handle_wraparound(self):
         """Zabal nepřítele kolem okrajů obrazovky"""
+        if self.wave_passes_left is not None:
+            self._handle_formation_edges()
+            return
         if self.center_x < -self.RADIUS:
             self.center_x = self.SCREEN_WIDTH - self.RADIUS
         elif self.center_x > self.SCREEN_WIDTH + self.RADIUS:

@@ -1,11 +1,13 @@
+-- pozn 11.12.2026
+Krok 2: pozdržet velké vlny, když je volných směrů málo. Podle tvé poznámky bude větší váhu mít tlak od velkých nepřátel, protože to je chvíle, kdy hráč nemá čas na hvězdice.
+Pak: krabi, rozestup vln v čase (teď v 0 s i ve 30 s spadne 84 nepřátel najednou) a bomba nabíjená za sestřely.
+
 -- Nove todu pro 12.2026
-1. 2. Pridat beran wave
-1. , prisera odolna proti shockwave a laseru, deni a nocni prisera
-2  
-3. Nejake lepe udelat den a noc - hlavne grafika
-3. Sitova hra
-4. Model obtiznosti
-5. High score online
+1. Sitova hra
+2. Model obtiznosti - pozdrzet velke vlny, ale v nula nechat, uvodni schema je dobre.
+2.5 Nabijeni bomby
+3. Obsah se delo otaci dokola donekoncne bez moznosti ovladani 
+4. Build na tri os
 
 -- Asi osbolete todo
 Negunhuje prvni spawn time enymyho

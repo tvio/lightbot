@@ -130,4 +130,53 @@ BONUS_HELP = [
         "item": False,
         "text": "Zdvojnásobí dosah noční vlny (shockwave).",
     },
+    {
+        "image": "pict/bonus_extra_baterie.png",
+        "name": "Extra baterie",
+        "item": False,
+        "text": "Dvojnásobná baterie: v noci máš {battery_double} vln místo {battery_base}. "
+                "Sebraná v noci přidá vlny hned.",
+    },
+]
+
+
+# Ovládání: položky stránky menu "Ovládání" (bez obrázků, text je přesně podle kláves v main.py)
+CONTROLS_HELP = [
+    {
+        "name": "Pohyb robota",
+        "text": "Robot se pohybuje za myší (kurzor se přesouvá po obrazovce).",
+    },
+    {
+        "name": "Natočení děla",
+        "text": "Klávesy A / D nebo šipky doleva / doprava.",
+    },
+    {
+        "name": "Levé tlačítko myši",
+        "tag": "DEN / NOC",
+        "text": "Ve dne výstřel laserem (dobíjí se). V noci shockwave (vlna kolem robota).",
+    },
+    {
+        "name": "Pravé tlačítko myši",
+        "text": "Položí minu na místo robota (počet min je omezený).",
+    },
+    {
+        "name": "Výběr předmětu",
+        "text": "Kolečko myši nahoru / dolů přepíná předměty v bočním panelu.",
+    },
+    {
+        "name": "Použití předmětu",
+        "tag": "Q / ENTER / STŘEDNÍ TLAČÍTKO",
+        "text": "Použije vybraný předmět z bočního panelu. Klávesa Q nebo Enter, "
+                "případně stisk kolečka myši.",
+    },
+    {
+        "name": "Hudba",
+        "text": "W = další píseň. E = začít píseň znovu. EE (dvakrát rychle) = předchozí píseň.",
+    },
+    {
+        "name": "Menu",
+        "tag": "F1",
+        "text": "Otevře a zavře menu. V menu šipkami nahoru / dolů nebo myší, "
+                "Enter potvrdí, ESC zavře menu, čísla 1-6 vyberou položku přímo.",
+    },
 ]

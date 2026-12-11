@@ -15,11 +15,13 @@ from typing import Tuple, Optional
 
 # Import modulů
 from player import (Player, Mine, GuidedMine, BonusBomba, BonusMiny, BonusShockwave, BonusExtraZivot,
-                    BonusKanon, BonusNavadeneMiny, BonusNavnada, BonusCasovaBrzda, BonusPruraznyLaser, Decoy)
+                    BonusKanon, BonusNavadeneMiny, BonusNavnada, BonusCasovaBrzda, BonusPruraznyLaser,
+                    BonusExtraBaterie, Decoy)
 from menu import GameMenu, InfoPage, NameEntry, HighScorePage
 import highscore
-from napoveda import ENEMY_HELP, BONUS_HELP
-from infrastruktura import find_laser_hits, calculate_laser_end, HudText
+from napoveda import ENEMY_HELP, BONUS_HELP, CONTROLS_HELP
+from infrastruktura import (find_laser_hits, calculate_laser_end, HudText, radial_glow_texture,
+                            sprite_touches_circle, sprite_touches_segment)
 from enemies.base_enemy import BaseEnemy
 from enemies import Crab, Star, Torpedo, Prudic, Ufo, Snake, Pancernik, Beran
 
@@ -105,6 +107,16 @@ NIGHT_LENGTH = CONFIG['day_night']['night_length']
 START_WITH_DAY = CONFIG['day_night']['start_with_day']
 DAY_BACKGROUND_COLOR = tuple(CONFIG['day_night']['day_background_color'])
 NIGHT_BACKGROUND_COLOR = tuple(CONFIG['day_night']['night_background_color'])
+DAY_NIGHT_TRANSITION = CONFIG['day_night'].get('transition_time', 1.2)
+NIGHT_GLOW_COLOR = tuple(CONFIG['day_night'].get('night_glow_color', [100, 173, 255]))
+NIGHT_GLOW_RADIUS = CONFIG['day_night'].get('night_glow_radius', 150)
+NIGHT_GLOW_ALPHA = CONFIG['day_night'].get('night_glow_alpha', 70)
+ROBOT_COLOR_STEPS = 16  # Kolik mezistupňů barvy robota při přechodu (každý = jedna textura v cache)
+
+
+def lerp_color(day_color, night_color, t: float) -> tuple:
+    """Barva mezi dnem (t=0) a nocí (t=1)"""
+    return tuple(round(d + (n - d) * t) for d, n in zip(day_color, night_color))
 
 MINE_RADIUS = CONFIG['mines']['radius']
 MINE_CORE_RADIUS = CONFIG['mines']['core_radius']
@@ -129,6 +141,17 @@ ENEMY_CONFIG = CONFIG['enemies_config']
 
 # Wave konfigurace
 WAVES_CONFIG = CONFIG.get('waves', [])
+WAVE_RULES = CONFIG.get('wave_rules') or {}
+# Kolikrát nepřítel z formace (hvězda) přeletí obrazovku, než odletí. 0 = obíhá navždy.
+WAVE_FORMATION_PASSES = WAVE_RULES.get('formation_passes', 1)
+FORMATION_PATTERNS = ("circle", "left", "right", "top", "bottom")
+# Jen přímý pohyb (hvězdy). Krabi chodí tam a zpět s náhodným otáčením - průlet u nich nedává smysl.
+FORMATION_MOVEMENT_TYPES = ("direct",)
+
+# Debug HUD obtížnosti (počty nepřátel, volné směry kolem robota)
+DEBUG_HUD = CONFIG.get('debug_hud', False)
+PRESSURE_RADIUS = WAVE_RULES.get('pressure_radius', 250)  # Okruh kolem robota pro měření tlaku (px)
+PRESSURE_SECTORS = 8  # Počet směrů kolem robota
 
 # Škály obtížnosti (načteno z configu)
 DIFFICULTY_CONFIG = CONFIG.get('difficulty', {})
@@ -259,6 +282,13 @@ class Game(arcade.Window):
         
         # Den/Noc
         self.is_day = START_WITH_DAY
+        # Vizuální přechod: 0 = den, 1 = noc. Hra se přepne okamžitě (laser/shockwave),
+        # barvy a záře doběhnou plynule za DAY_NIGHT_TRANSITION sekund (soumrak/svítání).
+        self.night_amount = 0.0 if START_WITH_DAY else 1.0
+        self.night_glow = arcade.Sprite(radial_glow_texture(NIGHT_GLOW_RADIUS, NIGHT_GLOW_COLOR,
+                                                            NIGHT_GLOW_ALPHA))
+        self.night_glow_list = arcade.SpriteList()
+        self.night_glow_list.append(self.night_glow)
         
         # Systém dobití
         self.laser_charge_time = LASER_RECHARGE_TIME if START_WITH_DAY else 0
@@ -266,7 +296,6 @@ class Game(arcade.Window):
             self.day_night_timer = DAY_LENGTH
         else:
             self.day_night_timer = NIGHT_LENGTH
-        self.player_color_day = self.is_day
         
         # Nastav barvu hráče
         self.player.update_color(self.is_day, DAY_ROBOT_COLOR, NIGHT_ROBOT_COLOR)
@@ -351,6 +380,11 @@ class Game(arcade.Window):
         self.fps_display = 0
         self.fps_timer = 0
 
+        # Měření tlaku (debug HUD obtížnosti) - zatím jen měří, hru neovlivňuje
+        self.pressure_timer = 0.0
+        self.pressure = {"free": PRESSURE_SECTORS, "near": 0, "near_big": 0}
+        self._reset_debug_stats()
+
         # Texty HUD (cache arcade.Text místo pomalého arcade.draw_text)
         self.hud = HudText()
         # Boční panel výběru předmětu - tvar je neměnný, sestaví se jednou
@@ -361,9 +395,8 @@ class Game(arcade.Window):
         self._build_help_pages()
 
         # Jméno hráče - při startu se zeptáme (předvyplní se jméno z minula)
-        self.player_name = highscore.load_last_name()
-        self.name_entry = NameEntry(SCREEN_WIDTH, SCREEN_HEIGHT, self.player_name,
-                                    highscore.NAME_MAX_LENGTH)
+        self.player_name = ""
+        self._ask_player_name()
         self._build_highscore_page()
         # Online high score: odešli neodeslané výsledky a načti tabulku (na pozadí)
         highscore.refresh_online()
@@ -399,6 +432,8 @@ class Game(arcade.Window):
             "brake_duration": f"{TIME_BRAKE_DURATION:g}",
             "brake_percent": round(TIME_BRAKE_FACTOR * 100),
             "pierce_targets": PIERCE_MAX_TARGETS,
+            "battery_base": SHOCKWAVE_MAX_CHARGES,
+            "battery_double": SHOCKWAVE_MAX_CHARGES * 2,
         }
 
         enemy_entries = []
@@ -434,6 +469,27 @@ class Game(arcade.Window):
         self.menu.set_page("Popis bonusů",
                            InfoPage("BONUSY", bonus_entries, SCREEN_WIDTH, SCREEN_HEIGHT))
 
+        # Ovládání - bez obrázků (max_icon=0), text se zarovná od levého okraje
+        controls_entries = [{
+            "name": info["name"],
+            "tag": info.get("tag"),
+            "text": info["text"],
+            "texture": None,
+        } for info in CONTROLS_HELP]
+        self.menu.set_page("Ovládání",
+                           InfoPage("OVLÁDÁNÍ", controls_entries, SCREEN_WIDTH, SCREEN_HEIGHT,
+                                    text_size=16, max_icon=0))
+
+    def night_visual(self) -> float:
+        """Vyhlazený průběh přechodu den -> noc (smoothstep), 0 = den, 1 = noc"""
+        t = self.night_amount
+        return t * t * (3 - 2 * t)
+
+    def robot_color(self) -> tuple:
+        """Barva robota, obrysu a děla podle přechodu (zaokrouhleno na pár stupňů)"""
+        t = round(self.night_visual() * ROBOT_COLOR_STEPS) / ROBOT_COLOR_STEPS
+        return lerp_color(DAY_ROBOT_COLOR, NIGHT_ROBOT_COLOR, t)
+
     def current_cannon_length(self):
         """Viditelná délka děla - v noci postupně zmizí (pro vykreslení i srážky)"""
         if self.is_day:
@@ -453,10 +509,75 @@ class Game(arcade.Window):
             current_name=self.player_name, time_formatter=highscore.format_time,
             date_formatter=highscore.format_date, status=highscore.online_status()))
 
+    def _reset_debug_stats(self):
+        self.debug_stats = {"max_enemies": 0, "max_enemies_time": 0.0,
+                            "trapped_time": 0.0, "min_free": PRESSURE_SECTORS}
+
+    def measure_pressure(self) -> dict:
+        """Kolik směrů kolem robota je ještě volných.
+
+        Kruh kolem robota se rozdělí na PRESSURE_SECTORS výsečí. Výseč je zavřená, když
+        v ní do vzdálenosti PRESSURE_RADIUS leží nepřítel tak, že by robot tím směrem
+        neprošel (počítá se s velikostí nepřítele i robota). Robot se hýbe okamžitě
+        za myší, takže pro přežití rozhoduje hlavně to, jestli zbývá nějaká mezera.
+        """
+        px, py = self.player.center_x, self.player.center_y
+        sector = 2 * math.pi / PRESSURE_SECTORS
+        blocked = [False] * PRESSURE_SECTORS
+        near = near_big = 0
+        for enemy in self.enemy_list:
+            if enemy.exploding:
+                continue
+            radius = enemy.RADIUS * getattr(enemy, 'SCALE_MULTIPLIER', 1)
+            dx, dy = enemy.center_x - px, enemy.center_y - py
+            dist = math.hypot(dx, dy)
+            if dist - radius > PRESSURE_RADIUS:
+                continue
+            near += 1
+            if enemy.ENEMY_TYPE_NAME not in ("star", "crab"):
+                near_big += 1
+            if dist <= radius + ROBOT_RADIUS:
+                blocked = [True] * PRESSURE_SECTORS
+                continue
+            angle = math.atan2(dy, dx)
+            half_width = math.asin(min(1.0, (radius + ROBOT_RADIUS) / dist))
+            for i in range(PRESSURE_SECTORS):
+                diff = abs((angle - i * sector + math.pi) % (2 * math.pi) - math.pi)
+                if diff <= half_width + sector / 2:
+                    blocked[i] = True
+        return {"free": blocked.count(False), "near": near, "near_big": near_big}
+
+    def draw_debug_hud(self):
+        """Debug HUD obtížnosti (game_config.yaml: debug_hud: true)"""
+        stars = sum(1 for e in self.enemy_list if e.ENEMY_TYPE_NAME == "star")
+        p = self.pressure
+        free_color = (255, 80, 80) if p["free"] <= 1 else (255, 200, 80) if p["free"] <= 3 else (120, 200, 120)
+        lines = [
+            ("debug_enemies", f"Nepřátelé: {len(self.enemy_list)} (hvězdy {stars})", (150, 150, 150)),
+            ("debug_near", f"Blízko: {p['near']} (velcí {p['near_big']})", (150, 150, 150)),
+            ("debug_free", f"Volné směry: {p['free']}/{PRESSURE_SECTORS}", free_color),
+        ]
+        for i, (key, text, color) in enumerate(lines):
+            self.hud.draw(key, text, SCREEN_WIDTH - 200, SCREEN_HEIGHT - 115 - i * 22,
+                          color, 14, anchor_x="left", anchor_y="center")
+
     def _record_score(self):
         """Zapiš výsledek právě skončené hry do high score"""
+        s = self.debug_stats
+        print(f"DEBUG: Konec hry v {self.game_time:.0f}s - max nepřátel {s['max_enemies']} "
+              f"(v {s['max_enemies_time']:.0f}s), nejméně volných směrů {s['min_free']}/{PRESSURE_SECTORS}, "
+              f"v pasti (≤1 volný směr) celkem {s['trapped_time']:.1f}s, "
+              f"při smrti volných {self.pressure['free']}, blízko {self.pressure['near']} "
+              f"(velcí {self.pressure['near_big']})")
         highscore.add_score(self.player_name, self.score, self.game_time, self.difficulty_name)
         self._build_highscore_page()
+
+    def _ask_player_name(self):
+        """Otevři okno pro zadání jména. Jméno znovu načte ze souboru, takže se
+        projeví i změna provedená mimo běžící hru."""
+        self.player_name = highscore.load_last_name() or self.player_name
+        self.name_entry = NameEntry(SCREEN_WIDTH, SCREEN_HEIGHT, self.player_name,
+                                    highscore.NAME_MAX_LENGTH)
 
     def _confirm_player_name(self):
         """Enter v okně jména - ulož jméno a pusť hru"""
@@ -474,13 +595,17 @@ class Game(arcade.Window):
 
     def on_draw(self):
         """Vykreslení na obrazovku"""
-        # Nastav barvu pozadí
-        if self.is_day:
-            arcade.set_background_color(DAY_BACKGROUND_COLOR)
-        else:
-            arcade.set_background_color(NIGHT_BACKGROUND_COLOR)
+        # Barva pozadí - plynule mezi dnem a nocí
+        night = self.night_visual()
+        self.background_color = lerp_color(DAY_BACKGROUND_COLOR, NIGHT_BACKGROUND_COLOR, night)
         
         self.clear()
+
+        # Noční záře pod robotem - pod všemi sprity, ať nepřátelé a miny drží barvy a obrysy
+        if night > 0:
+            self.night_glow.position = self.player.position
+            self.night_glow.alpha = round(255 * night)
+            self.night_glow_list.draw()
         
         # Vykresli miny
         self.mine_list.draw()
@@ -511,10 +636,7 @@ class Game(arcade.Window):
         
         # Vykresli vnější kruh (perimetr)
         if not self.player.game_over:
-            if self.is_day:
-                outline_color = DAY_ROBOT_COLOR
-            else:
-                outline_color = NIGHT_ROBOT_COLOR
+            outline_color = self.robot_color()
             arcade.draw_circle_outline(
                 self.player.center_x,
                 self.player.center_y,
@@ -536,10 +658,7 @@ class Game(arcade.Window):
             cannon_end_y = self.player.center_y + (PERIMETER_RADIUS + current_cannon_length) * math.sin(angle_rad)
             
             if current_cannon_length > 0:
-                if self.is_day:
-                    cannon_color = DAY_ROBOT_COLOR
-                else:
-                    cannon_color = NIGHT_ROBOT_COLOR
+                cannon_color = outline_color
                 arcade.draw_line(
                     cannon_start_x, cannon_start_y,
                     cannon_end_x, cannon_end_y,
@@ -662,6 +781,9 @@ class Game(arcade.Window):
             anchor_y="center"
         )
         
+        if DEBUG_HUD:
+            self.draw_debug_hud()
+
         # Vykresli menu (pokud je viditelné)
         self.menu.draw()
 
@@ -948,6 +1070,18 @@ class Game(arcade.Window):
             anchor_y="center"
         )
 
+        # 7. Extra baterie (2x víc vln v noci)
+        has_battery = "extra_baterie" in self.collected_bonus_types
+        self.hud.draw(
+            "bonus_extra_baterie",
+            f"Extra baterie: {'ano' if has_battery else 'ne'}",
+            text_x, base_y - line_height * 6,
+            color_active if has_battery else color_inactive,
+            16,
+            anchor_x="left",
+            anchor_y="center"
+        )
+
     def draw_time_brake_overlay(self):
         """Tyrkysový rámeček a odpočet, když běží Časová brzda"""
         if self.time_brake_timer <= 0:
@@ -1159,16 +1293,20 @@ class Game(arcade.Window):
             else:
                 self.day_night_timer = NIGHT_LENGTH
                 self.laser_charge_time = 0
-                # Dobij baterii na začátku noci
-                self.player.shockwave_charges = SHOCKWAVE_MAX_CHARGES
+                # Dobij baterii na začátku noci (s bonusem Extra baterie na dvojnásobek)
+                self.player.shockwave_charges = self.player.max_shockwave_charges
         
-        # Aktualizuj barvu hráče
-        if previous_day_state != self.is_day or not hasattr(self, 'player_color_day'):
-            self.player.update_color(self.is_day, DAY_ROBOT_COLOR, NIGHT_ROBOT_COLOR)
-            self.player_color_day = self.is_day
-            
-            if not self.is_day:
-                self.cannon_fade_timer = 0.0
+        # Plynulý vizuální přechod (soumrak / svítání)
+        target = 0.0 if self.is_day else 1.0
+        step = delta_time / DAY_NIGHT_TRANSITION if DAY_NIGHT_TRANSITION > 0 else 1.0
+        if self.night_amount < target:
+            self.night_amount = min(target, self.night_amount + step)
+        elif self.night_amount > target:
+            self.night_amount = max(target, self.night_amount - step)
+        self.player.set_body_color(self.robot_color())
+
+        if previous_day_state != self.is_day and not self.is_day:
+            self.cannon_fade_timer = 0.0
         
         # Aktualizuj animaci zmizení děla
         if not self.is_day and self.cannon_fade_timer < self.cannon_fade_time:
@@ -1420,6 +1558,14 @@ class Game(arcade.Window):
                     self.collected_bonus_types.add("prurazny_laser")  # Označ jako sebraný
                     print(f"🔺 Bonus sebrán! Průrazný laser aktivován!")
 
+                elif bonus_type == "extra_baterie":
+                    # Dvojnásobná baterie - sebraná v noci přidá vlny hned
+                    self.player.max_shockwave_charges = SHOCKWAVE_MAX_CHARGES * 2
+                    if not self.is_day:
+                        self.player.shockwave_charges += SHOCKWAVE_MAX_CHARGES
+                    self.collected_bonus_types.add("extra_baterie")  # Označ jako sebraný
+                    print(f"🔋 Bonus sebrán! Baterie: {self.player.max_shockwave_charges} vln")
+
                 bonus.remove_from_sprite_lists()
 
             if collected_bonuses:
@@ -1453,9 +1599,13 @@ class Game(arcade.Window):
         
         # Kolize nepřátel s hráčem
         if not self.player.game_over:
-            # Vybuchující nepřítel je už mimo hru - nesmí zabít hráče
-            hit_enemies = [enemy for enemy in arcade.check_for_collision_with_list(self.player, self.enemy_list)
-                           if not enemy.exploding]
+            # Vybuchující nepřítel je už mimo hru - nesmí zabít hráče.
+            # Kolize podle viditelných pixelů nepřítele a kruhu robota (ne podle hit boxů,
+            # ty pokrývají i prázdná místa obrázku a hráč umíral bez viditelného dotyku).
+            hit_enemies = [enemy for enemy in self.enemy_list
+                           if not enemy.exploding and sprite_touches_circle(
+                               enemy, self.player.center_x, self.player.center_y, ROBOT_RADIUS)]
+            hit_by_cannon = []
             
             # Kolize s dělem (i s druhým dělem z bonusu, míří opačně)
             # Délka jako při vykreslení - v noci dělo mizí, neviditelné dělo nesmí zabíjet
@@ -1469,25 +1619,24 @@ class Game(arcade.Window):
                     angle_rad = math.radians(cannon_angle)
                     cannon_start_x = self.player.center_x + PERIMETER_RADIUS * math.cos(angle_rad)
                     cannon_start_y = self.player.center_y + PERIMETER_RADIUS * math.sin(angle_rad)
-                    dx = visible_length * math.cos(angle_rad)
-                    dy = visible_length * math.sin(angle_rad)
+                    cannon_end_x = cannon_start_x + visible_length * math.cos(angle_rad)
+                    cannon_end_y = cannon_start_y + visible_length * math.sin(angle_rad)
 
                     for enemy in self.enemy_list:
                         if enemy.exploding or enemy in hit_enemies:
                             continue
-                        # Nejbližší bod úsečky děla ke středu nepřítele
-                        px = enemy.center_x - cannon_start_x
-                        py = enemy.center_y - cannon_start_y
-                        t = max(0, min(1, (px * dx + py * dy) / (visible_length ** 2)))
-                        dist = math.hypot(px - t * dx, py - t * dy)
-
-                        # Vizuální poloměr nepřítele (jako u laseru a vln) + půl tloušťky děla (5 px)
-                        visual_radius = enemy.RADIUS * getattr(enemy, 'SCALE_MULTIPLIER', 1)
-                        if dist < visual_radius + 2.5:
+                        # Viditelné pixely nepřítele proti úsečce děla (tloušťka 5 px jako při vykreslení)
+                        if sprite_touches_segment(enemy, cannon_start_x, cannon_start_y,
+                                                  cannon_end_x, cannon_end_y, 2.5):
                             hit_enemies.append(enemy)
+                            hit_by_cannon.append(enemy)
 
             # Během respawn bomby je hráč chráněn
             if hit_enemies and not self.respawn_bomb_active:
+                for enemy in hit_enemies:
+                    part = "dělo" if enemy in hit_by_cannon else "tělo robota"
+                    print(f"DEBUG: Zásah hráče - {enemy.ENEMY_TYPE_NAME} ({part}), "
+                          f"vzdálenost středů {math.hypot(enemy.center_x - self.player.center_x, enemy.center_y - self.player.center_y):.0f} px")
                 if self.extra_lives > 0:
                     # Spotřebuj extra život a respawnuj
                     self.use_extra_life()
@@ -1500,6 +1649,19 @@ class Game(arcade.Window):
         
         # Aktualizuj wave systém
         self.update_waves(delta_time)
+
+        # Tlak kolem robota (10× za sekundu) + statistika pro ladění obtížnosti
+        self.pressure_timer += delta_time
+        if self.pressure_timer >= 0.1:
+            self.pressure = self.measure_pressure()
+            stats = self.debug_stats
+            enemy_count = len(self.enemy_list)
+            if enemy_count > stats["max_enemies"]:
+                stats["max_enemies"], stats["max_enemies_time"] = enemy_count, self.game_time
+            if self.pressure["free"] <= 1:
+                stats["trapped_time"] += self.pressure_timer
+            stats["min_free"] = min(stats["min_free"], self.pressure["free"])
+            self.pressure_timer = 0.0
     
     def add_enemy(self, enemy):
         """Přidej nepřítele do hry (u hada přidá i všechny jeho články)"""
@@ -1675,6 +1837,7 @@ class Game(arcade.Window):
             ("kanon", BonusKanon),
             ("navadene_miny", BonusNavadeneMiny),
             ("prurazny_laser", BonusPruraznyLaser),
+            ("extra_baterie", BonusExtraBaterie),
         ]
         for bonus_type, BonusClass in permanent:
             if bonus_type not in self.collected_bonus_types:
@@ -1726,9 +1889,15 @@ class Game(arcade.Window):
         self.decoy_count = 0  # Bez předmětů z UFO
         self.time_brake_count = 0
         self.has_pierce_laser = False
+        self._reset_battery_bonus()
         self.ensure_item_selection()
 
         print("🔄 RESPAWN! Všechny bonusy ztraceny - musíš znovu sbírat.")
+
+    def _reset_battery_bonus(self):
+        """Bez bonusu Extra baterie - kapacita zpět na základ, přebytek vln propadne"""
+        self.player.max_shockwave_charges = SHOCKWAVE_MAX_CHARGES
+        self.player.shockwave_charges = min(self.player.shockwave_charges, SHOCKWAVE_MAX_CHARGES)
 
     def activate_light_bomb(self):
         """Aktivuje světelnou atomovou bombu (zničí všechny nepřátele)
@@ -1850,6 +2019,8 @@ class Game(arcade.Window):
         self.player.center_y = SCREEN_HEIGHT // 2
         self.player.game_over = False
         self.player.explode_timer = 0
+        self._reset_debug_stats()
+        self.player.max_shockwave_charges = SHOCKWAVE_MAX_CHARGES  # Bez Extra baterie
         self.player.shockwave_charges = SHOCKWAVE_MAX_CHARGES
         
         # Reset světelné atomové bomby
@@ -1915,8 +2086,13 @@ class Game(arcade.Window):
         self.cannon_fade_timer = 0.0 if START_WITH_DAY else self.cannon_fade_time
         
         # Aktualizuj barvu hráče
+        # (bez přechodu - nová hra začne rovnou dnem/nocí)
+        self.night_amount = 0.0 if self.is_day else 1.0
         self.player.update_color(self.is_day, DAY_ROBOT_COLOR, NIGHT_ROBOT_COLOR)
-    
+
+        # Nová hra - znovu se zeptej na jméno (bez restartu programu)
+        self._ask_player_name()
+
     def on_mouse_motion(self, x, y, dx, dy):
         """Pohyb myši"""
         if self.name_entry.active:
@@ -1972,6 +2148,7 @@ class Game(arcade.Window):
             base_count = enemy_config['count']
             count = max(1, math.ceil(base_count * self.difficulty_scale))
             pattern = enemy_config['spawn_pattern']
+            first_new = len(self.enemy_list)
             
             # Spawn podle pattern
             if pattern == "circle":
@@ -1986,6 +2163,15 @@ class Game(arcade.Window):
                 self.spawn_wave_bottom(enemy_type, count)
             elif pattern == "corners":
                 self.spawn_wave_corners(enemy_type, count)
+            elif pattern == "corners_charge":
+                self.spawn_wave_corners(enemy_type, count, charge_through_center=True)
+
+            # Formace (hvězdy) po průletu odletí - jinak se vlny hromadí donekonečna
+            passes = enemy_config.get('passes', WAVE_FORMATION_PASSES)
+            if pattern in FORMATION_PATTERNS and passes > 0:
+                for enemy in list(self.enemy_list)[first_new:]:
+                    if enemy.MOVEMENT_TYPE in FORMATION_MOVEMENT_TYPES:
+                        enemy.mark_as_formation(passes)
     
     def spawn_wave_circle(self, enemy_type, count):
         """Spawn nepřátel v kruhu kolem obrazovky"""
@@ -2197,8 +2383,12 @@ class Game(arcade.Window):
             
             self.add_enemy(enemy)
     
-    def spawn_wave_corners(self, enemy_type, count):
-        """Spawn nepřátel v rozích obrazovky"""
+    def spawn_wave_corners(self, enemy_type, count, charge_through_center=False):
+        """Spawn nepřátel v rozích obrazovky.
+
+        charge_through_center: Beran hned míří přes střed do protějšího rohu
+        (bod zrcadlený přes střed obrazovky) a po zamíření vyrazí.
+        """
         EnemyClass = ENEMY_TYPES[enemy_type]
         margin = EnemyClass.RADIUS + MAX_SPAWN_MARGIN
         
@@ -2251,6 +2441,12 @@ class Game(arcade.Window):
                 # Nastavení pro Prudic (player_seeking)
                 if enemy.MOVEMENT_TYPE == "player_seeking":
                     enemy.player = self.player
+
+                if charge_through_center:
+                    if hasattr(enemy, "start_charge_to"):
+                        enemy.start_charge_to(SCREEN_WIDTH - x, SCREEN_HEIGHT - y)
+                    else:
+                        print(f"VAROVÁNÍ: {enemy_type} neumí corners_charge - spawnuje se jako corners")
                 
                 self.add_enemy(enemy)
     
