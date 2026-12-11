@@ -30,6 +30,9 @@ Thumbs.db
 lightbot_data.json
 lightbot_data.json.tmp
 
+# Online high score (URL + heslo k Apps Scriptu) - repo je veřejné, přidává se jen do bundlu
+online.yaml
+
 # Temporary files
 *.tmp
 *.bak
