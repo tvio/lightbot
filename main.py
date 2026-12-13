@@ -152,6 +152,11 @@ FORMATION_MOVEMENT_TYPES = ("direct",)
 DEBUG_HUD = CONFIG.get('debug_hud', False)
 PRESSURE_RADIUS = WAVE_RULES.get('pressure_radius', 250)  # Okruh kolem robota pro měření tlaku (px)
 PRESSURE_SECTORS = 8  # Počet směrů kolem robota
+# Pozdržení velkých vln (hold: true) při vysokém tlaku kolem robota
+WAVE_HOLD_PRESSURE = WAVE_RULES.get('hold_pressure', 6)
+WAVE_HOLD_BIG_WEIGHT = WAVE_RULES.get('hold_big_weight', 2)
+WAVE_HOLD_MAX = WAVE_RULES.get('hold_max', 10)
+WAVE_HOLD_RELEASE_GAP = WAVE_RULES.get('hold_release_gap', 3)
 
 # Škály obtížnosti (načteno z configu)
 DIFFICULTY_CONFIG = CONFIG.get('difficulty', {})
@@ -374,13 +379,14 @@ class Game(arcade.Window):
         
         # Wave systém
         self.waves = []
+        self.last_held_release = -999.0  # Kdy byla naposled puštěna pozdržená vlna
         self.init_waves()
         
         # FPS tracking (hodnota se obnovuje 2× za sekundu, ať se text nepřesází každý snímek)
         self.fps_display = 0
         self.fps_timer = 0
 
-        # Měření tlaku (debug HUD obtížnosti) - zatím jen měří, hru neovlivňuje
+        # Měření tlaku - debug HUD a pozdržení velkých vln
         self.pressure_timer = 0.0
         self.pressure = {"free": PRESSURE_SECTORS, "near": 0, "near_big": 0}
         self._reset_debug_stats()
@@ -556,10 +562,17 @@ class Game(arcade.Window):
             ("debug_enemies", f"Nepřátelé: {len(self.enemy_list)} (hvězdy {stars})", (150, 150, 150)),
             ("debug_near", f"Blízko: {p['near']} (velcí {p['near_big']})", (150, 150, 150)),
             ("debug_free", f"Volné směry: {p['free']}/{PRESSURE_SECTORS}", free_color),
+            ("debug_pressure", f"Tlak: {self.wave_pressure()} (vlny čekají od {WAVE_HOLD_PRESSURE})", free_color),
         ]
         for i, (key, text, color) in enumerate(lines):
             self.hud.draw(key, text, SCREEN_WIDTH - 200, SCREEN_HEIGHT - 115 - i * 22,
                           color, 14, anchor_x="left", anchor_y="center")
+        # Pozdržené vlny - jména jsou dlouhá, proto zarovnané k pravému okraji
+        held = [w for w in self.waves if w['held_since'] is not None]
+        for i, wave in enumerate(held):
+            self.hud.draw(f"debug_held_{i}", f"Čeká: {wave['name']} {self.game_time - wave['held_since']:.0f}s",
+                          SCREEN_WIDTH - 10, SCREEN_HEIGHT - 115 - (len(lines) + i) * 22,
+                          (255, 200, 80), 14, anchor_x="right", anchor_y="center")
 
     def _record_score(self):
         """Zapiš výsledek právě skončené hry do high score"""
@@ -2019,6 +2032,7 @@ class Game(arcade.Window):
         self.player.center_y = SCREEN_HEIGHT // 2
         self.player.game_over = False
         self.player.explode_timer = 0
+        self.stop_cannon_rotation()
         self._reset_debug_stats()
         self.player.max_shockwave_charges = SHOCKWAVE_MAX_CHARGES  # Bez Extra baterie
         self.player.shockwave_charges = SHOCKWAVE_MAX_CHARGES
@@ -2072,6 +2086,9 @@ class Game(arcade.Window):
         # Reset wave systému
         for wave in self.waves:
             wave['last_trigger'] = -999
+            wave['held_since'] = None
+        self.last_held_release = -999.0
+        self.pressure = {"free": PRESSURE_SECTORS, "near": 0, "near_big": 0}
         
         self.laser_active = False
         self.laser_charge_time = LASER_RECHARGE_TIME if START_WITH_DAY else 0
@@ -2115,28 +2132,66 @@ class Game(arcade.Window):
                 'trigger_time': wave_config['trigger_time'],
                 'repeat_interval': wave_config.get('repeat_interval', 0),
                 'last_trigger': -999,  # Čas posledního spuštění
-                'enemies': wave_config['enemies']
+                'enemies': wave_config['enemies'],
+                'hold': wave_config.get('hold', False),  # Velká vlna - pod tlakem počká
+                'held_since': None,  # Od kdy čeká (None = nečeká)
             }
             self.waves.append(wave)
         
         if self.waves:
             print(f"Načteno {len(self.waves)} vln nepřátel")
     
+    def wave_pressure(self) -> int:
+        """Tlak kolem robota: zavřené směry + velcí nepřátelé blízko (ti mají větší váhu)"""
+        p = self.pressure
+        return (PRESSURE_SECTORS - p['free']) + p['near_big'] * WAVE_HOLD_BIG_WEIGHT
+
     def update_waves(self, delta_time):
         """Aktualizuj wave systém - kontrola časů a spouštění vln"""
+        pressure_high = self.wave_pressure() >= WAVE_HOLD_PRESSURE
         for wave in self.waves:
             # První spuštění (last_trigger < 0 znamená, že vlna ještě nebyla spuštěna)
-            if wave['last_trigger'] < 0 and self.game_time >= wave['trigger_time']:
+            first = wave['last_trigger'] < 0
+            if first:
+                due = self.game_time >= wave['trigger_time']
+            else:
+                due = (wave['repeat_interval'] > 0
+                       and self.game_time - wave['last_trigger'] >= wave['repeat_interval'])
+            if not due or self._hold_wave(wave, first, pressure_high):
+                continue
+            if first:
                 print(f"🌊 Spouštím vlnu '{wave['name']}' (game_time={self.game_time:.2f}, trigger_time={wave['trigger_time']})")
-                self.spawn_wave(wave)
-                wave['last_trigger'] = self.game_time
-            # Opakování (kontroluj, že vlna už byla spuštěna - last_trigger >= 0)
-            elif wave['last_trigger'] >= 0 and wave['repeat_interval'] > 0:
-                time_since_last = self.game_time - wave['last_trigger']
-                if time_since_last >= wave['repeat_interval']:
-                    print(f"🔄 Opakuji vlnu '{wave['name']}' (game_time={self.game_time:.2f}, time_since_last={time_since_last:.2f})")
-                    self.spawn_wave(wave)
-                    wave['last_trigger'] = self.game_time
+            else:
+                print(f"🔄 Opakuji vlnu '{wave['name']}' (game_time={self.game_time:.2f}, "
+                      f"time_since_last={self.game_time - wave['last_trigger']:.2f})")
+            self.spawn_wave(wave)
+            # Od skutečného spuštění - pozdržená vlna posune i svá další opakování
+            wave['last_trigger'] = self.game_time
+
+    def _hold_wave(self, wave, first, pressure_high) -> bool:
+        """Má velká vlna ještě počkat? Čeká pod tlakem, nejdéle WAVE_HOLD_MAX sekund.
+
+        Pozdržené vlny se pouští s rozestupem WAVE_HOLD_RELEASE_GAP, aby po uvolnění
+        tlaku nespadly všechny najednou. Úvodní vlny (trigger_time 0) nečekají nikdy.
+        """
+        if not wave['hold'] or (first and wave['trigger_time'] == 0):
+            return False
+        if wave['held_since'] is None:
+            if not pressure_high:
+                return False
+            wave['held_since'] = self.game_time
+            print(f"DEBUG: Pozdržuji vlnu '{wave['name']}' (tlak {self.wave_pressure()}, "
+                  f"volné směry {self.pressure['free']}, velcí blízko {self.pressure['near_big']})")
+            return True
+        held_for = self.game_time - wave['held_since']
+        gap_ok = self.game_time - self.last_held_release >= WAVE_HOLD_RELEASE_GAP
+        if not gap_ok or (pressure_high and held_for < WAVE_HOLD_MAX):
+            return True
+        print(f"DEBUG: Pouštím pozdrženou vlnu '{wave['name']}' po {held_for:.1f}s "
+              f"(tlak {self.wave_pressure()}{', vypršel limit' if pressure_high else ''})")
+        wave['held_since'] = None
+        self.last_held_release = self.game_time
+        return False
     
     def spawn_wave(self, wave):
         """Spusť vlnu - spawn všech nepřátel z vlny"""
@@ -2593,6 +2648,7 @@ class Game(arcade.Window):
         # F1 - otevření/zavření menu
         if key == arcade.key.F1:
             self.menu.toggle()
+            self.stop_cannon_rotation()
             # Zobraz/schovej kurzor myši podle stavu menu
             self.set_mouse_visible(self.menu.visible)
             return
@@ -2703,17 +2759,21 @@ class Game(arcade.Window):
     
     def on_key_release(self, key, modifiers):
         """Uvolnění klávesy"""
-        # V menu nereagujeme na uvolnění kláves
-        if self.menu.visible:
-            return
-        
-        if self.player.game_over:
-            return
-        
+        # Uvolnění otáčení se zpracuje vždy - i v menu a při game over. Jinak by se
+        # klávesa puštěná v menu/při smrti "zasekla" a dělo se točilo samo dokola.
         if key == arcade.key.A or key == arcade.key.LEFT:
             self.rotate_left = False
         elif key == arcade.key.D or key == arcade.key.RIGHT:
             self.rotate_right = False
+
+    def stop_cannon_rotation(self):
+        """Zastav otáčení děla (puštění kláves se nemusí dostat do hry)"""
+        self.rotate_left = False
+        self.rotate_right = False
+
+    def on_deactivate(self):
+        """Okno ztratilo fokus (Alt+Tab...) - uvolnění klávesy už nepřijde"""
+        self.stop_cannon_rotation()
 
 
 def preload_enemy_textures():

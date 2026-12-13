@@ -4,7 +4,7 @@ LightBot - jméno hráče a tabulka nejlepších výsledků
 Lokální data (vždy) v lightbot_data.json vedle hry:
 {
   "last_name": "PETR",
-  "scores":  [{"name", "score", "time", "difficulty", "date"}, ...],  # výsledky z tohoto PC
+  "scores":  [{"name", "score", "time", "difficulty", "date"}, ...],  # top 20 z tohoto PC pro každou obtížnost
   "pending": [...]   # výsledky, které se zatím nepovedlo odeslat online
 }
 
@@ -30,7 +30,7 @@ import yaml
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_FILE = os.path.join(BASE_DIR, "lightbot_data.json")
 ONLINE_CONFIG_FILE = os.path.join(BASE_DIR, "online.yaml")
-MAX_SCORES = 100      # Kolik výsledků se lokálně drží
+MAX_SCORES = 20       # Kolik výsledků se lokálně drží - pro každou obtížnost zvlášť
 NAME_MAX_LENGTH = 12  # Nejdelší povolené jméno
 NETWORK_TIMEOUT = 15  # Sekundy
 
@@ -97,7 +97,7 @@ def add_score(name: str, score: int, game_time: float, difficulty: str):
     }
     with _file_lock:
         data = _load()
-        data["scores"] = sorted_scores(data["scores"] + [entry])[:MAX_SCORES]
+        data["scores"] = top_scores(data["scores"] + [entry])
         if online_enabled():
             data["pending"].append(entry)
         _save(data)
@@ -109,6 +109,14 @@ def add_score(name: str, score: int, game_time: float, difficulty: str):
 def sorted_scores(scores: List[dict]) -> List[dict]:
     """Nejvyšší skóre první; při shodě vyhrává kratší čas"""
     return sorted(scores, key=lambda s: (-s.get("score", 0), s.get("time", 0)))
+
+
+def top_scores(scores: List[dict]) -> List[dict]:
+    """Nejlepších MAX_SCORES výsledků pro každou obtížnost (ostatní se zahodí)"""
+    kept = []
+    for difficulty in {s.get("difficulty") or DIFFICULTY_ADULT for s in scores}:
+        kept += scores_for(scores, difficulty, MAX_SCORES)
+    return sorted_scores(kept)
 
 
 def scores_for(scores: List[dict], difficulty: str, count: int = 10) -> List[dict]:

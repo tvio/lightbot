@@ -210,12 +210,20 @@ wave_rules:
   formation_passes: 1 # Kolikrát hvězdy z vln (left/right/top/bottom/circle) přeletí obrazovku,
                       # než odletí. 0 = obíhají donekonečna (původní chování). Jde přepsat u vlny: passes: 2
   pressure_radius: 250 # Okruh kolem robota pro měření volných směrů (debug HUD), px
+  # Pozdržení velkých vln (vlny s "hold: true"). Tlak = zavřené směry (0-8) + velcí nepřátelé
+  # blízko robota × hold_big_weight. Velký nepřítel = cokoliv kromě hvězdy a kraba.
+  # Vlny s trigger_time 0 se poprvé spustí vždy (úvodní schéma zůstává).
+  hold_pressure: 6      # Od jakého tlaku velká vlna čeká
+  hold_big_weight: 2    # Váha jednoho velkého nepřítele blízko robota (zavřený směr = 1)
+  hold_max: 10          # Nejdéle kolik sekund může vlna čekat, pak se spustí i pod tlakem
+  hold_release_gap: 3   # Po pozdržené vlně čekají ostatní pozdržené ještě aspoň tolik sekund
 
 debug_hud: true # Vpravo nahoře počty nepřátel a volné směry kolem robota (pro ladění obtížnosti)
 
 # Vlny nepřátel (waves)
 # Spawn patterns: "circle" (kolem obrazovky), "left" (zleva doprava), "right" (zprava doleva), "corners" (v rozích)
 #                 "corners_charge" (v rozích a hned výpad přes střed do protějšího rohu - jen beran)
+# hold: true = velká vlna, pod tlakem kolem robota počká (viz wave_rules.hold_*)
 waves:
   - name: "Torpedo Circle Wave"
     trigger_time: 0 # Kdy se spustí (sekundy od začátku hry)
@@ -260,6 +268,7 @@ waves:
   - name: "Prudic Wave"
     trigger_time: 45
     repeat_interval: 90
+    hold: true # Velká vlna - čeká, když je kolem robota velký tlak
     enemies:
       - type: "prudic"
         count: 4
@@ -281,6 +290,7 @@ waves:
   - name: "Torpedo corners wave"
     trigger_time: 87
     repeat_interval: 30
+    hold: true # Velká vlna - čeká, když je kolem robota velký tlak
     enemies:
       - type: "torpedo"
         count: 40
@@ -288,6 +298,7 @@ waves:
   - name: "Snake Corners Wave"
     trigger_time: 60
     repeat_interval: 120
+    hold: true # Velká vlna - čeká, když je kolem robota velký tlak
     enemies:
       - type: "snake"
         count: 4
@@ -295,6 +306,7 @@ waves:
   - name: "Bomba wave"
     trigger_time: 127
     repeat_interval: 127
+    hold: true # Velká vlna - čeká, když je kolem robota velký tlak
     enemies:
       - type: "prudic"
         count: 4
@@ -320,6 +332,7 @@ waves:
   - name: "Snake wave"
     trigger_time: 170 # Až po první Bomba wave (127)
     repeat_interval: 120
+    hold: true # Velká vlna - čeká, když je kolem robota velký tlak
     enemies:
       - type: "snake"
         count: 4
@@ -333,6 +346,7 @@ waves:
   - name: "Pancernik wave"
     trigger_time: 200
     repeat_interval: 120
+    hold: true # Velká vlna - čeká, když je kolem robota velký tlak
     enemies:
       - type: "pancernik"
         count: 4
@@ -349,6 +363,7 @@ waves:
   - name: "Beran wave"
     trigger_time: 145 # Mimo časy ostatních velkých vln (Bomba 127, Snake 170, Pancernik 200)
     repeat_interval: 100
+    hold: true # Velká vlna - čeká, když je kolem robota velký tlak
     enemies:
       - type: "beran"
         count: 4
