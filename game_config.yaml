@@ -81,6 +81,12 @@ difficulty:
   normal: 1.0
   pro_deti: 0.2
 
+# Citlivost myši podle obtížnosti. 1.0 = robot přesně pod kurzorem,
+# 0.5 = robot ujede poloviční dráhu než myš (hra si myš zamkne v okně)
+mouse_sensitivity:
+  normal: 1.0
+  pro_deti: 0.4
+
 # Nepřátelé - generální nastavení
 enemies:
   spawn_time: 1 # Jak často se spawn (sekundy)

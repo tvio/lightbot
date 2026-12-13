@@ -164,6 +164,13 @@ DIFFICULTY_SCALES = {
     "normal": DIFFICULTY_CONFIG.get('normal', 1.0),
     "pro děti": DIFFICULTY_CONFIG.get('pro_deti', 0.5),
 }
+# Citlivost myši podle obtížnosti. Jiná než 1.0 = hra myš zamkne a robota posouvá
+# o pohyb myši × citlivost (místo skoku přesně pod kurzor)
+MOUSE_SENSITIVITY_CONFIG = CONFIG.get('mouse_sensitivity') or {}
+MOUSE_SENSITIVITY = {
+    "normal": float(MOUSE_SENSITIVITY_CONFIG.get('normal', 1.0)),
+    "pro děti": float(MOUSE_SENSITIVITY_CONFIG.get('pro_deti', 1.0)),
+}
 
 # Nastav screen dimensions pro BaseEnemy (pro wraparound)
 BaseEnemy.SCREEN_WIDTH = SCREEN_WIDTH
@@ -247,6 +254,8 @@ class Game(arcade.Window):
         
         # Schovej kurzor myši
         self.set_mouse_visible(False)
+        self.mouse_exclusive = False  # Myš zamčená v okně (relativní pohyb, dětská citlivost)
+        self.window_active = True
         
         # Obtížnost (škála: 1.0 = normal, 0.5 = pro děti)
         self.difficulty_name = "normal"
@@ -1254,8 +1263,23 @@ class Game(arcade.Window):
             return hits[-1][0], hits[-1][1]
         return screen_end_x, screen_end_y
     
+    def mouse_sensitivity(self) -> float:
+        return MOUSE_SENSITIVITY.get(self.difficulty_name, 1.0)
+
+    def update_mouse_mode(self):
+        """Zamkni myš, když se hraje se sníženou citlivostí. V menu, při zadávání
+        jména a mimo fokus okna musí být myš volná."""
+        want = (self.mouse_sensitivity() != 1.0 and self.window_active
+                and not self.menu.visible and not self.name_entry.active)
+        if want != self.mouse_exclusive:
+            self.set_exclusive_mouse(want)
+            self.mouse_exclusive = want
+            print(f"DEBUG: Myš {'zamčena, citlivost ' + str(self.mouse_sensitivity()) if want else 'uvolněna'}")
+
     def on_update(self, delta_time):
         """Update logiky hry"""
+        self.update_mouse_mode()
+
         # Hodnota FPS pro HUD - obnovuj jen 2× za sekundu
         self.fps_timer += delta_time
         if self.fps_timer >= 0.5:
@@ -2121,8 +2145,14 @@ class Game(arcade.Window):
             return
         
         if not self.player.game_over and not self.respawn_bomb_active:
-            self.player.center_x = x
-            self.player.center_y = y
+            if self.mouse_exclusive:
+                # Snížená citlivost - robot se posune o zlomek pohybu myši
+                s = self.mouse_sensitivity()
+                self.player.center_x = min(max(self.player.center_x + dx * s, 0), SCREEN_WIDTH)
+                self.player.center_y = min(max(self.player.center_y + dy * s, 0), SCREEN_HEIGHT)
+            else:
+                self.player.center_x = x
+                self.player.center_y = y
     
     def init_waves(self):
         """Inicializuj wave systém z konfigurace"""
@@ -2774,6 +2804,14 @@ class Game(arcade.Window):
     def on_deactivate(self):
         """Okno ztratilo fokus (Alt+Tab...) - uvolnění klávesy už nepřijde"""
         self.stop_cannon_rotation()
+        self.window_active = False
+        if self.mouse_exclusive:
+            self.set_exclusive_mouse(False)
+            self.mouse_exclusive = False
+
+    def on_activate(self):
+        """Okno má zase fokus - myš se případně znovu zamkne v on_update"""
+        self.window_active = True
 
 
 def preload_enemy_textures():

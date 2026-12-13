@@ -1,4 +1,5 @@
 -- Nove todu pro 13.2026
+0. Udelat mys pomaleji
 2. TEstovat obtiznost , odlozeni vln, ted mi to prijde slabe
 2.5 Nabijeni svetelne bomby misto sberu z ufa
 4. Build na tri os
