@@ -490,6 +490,8 @@ class Game(arcade.Window):
             "decoy_duration": f"{DECOY_DURATION:g}",
             "buddy_duration": f"{BUDDY_DURATION:g}",
             "bomb_recharge": f"{LIGHT_BOMB_RECHARGE_TIME:g}",
+            "mines_max": MAX_MINES,
+            "mines_double": MAX_MINES * 2,
             "brake_duration": f"{TIME_BRAKE_DURATION:g}",
             "brake_percent": round(TIME_BRAKE_FACTOR * 100),
             "pierce_targets": PIERCE_MAX_TARGETS,
@@ -533,7 +535,7 @@ class Game(arcade.Window):
         self.menu.set_page("Popis bonusů",
                            InfoPage("BONUSY", bonus_entries, SCREEN_WIDTH, SCREEN_HEIGHT))
 
-        # Princip hry - jeden sloupec bez obrázků, větší písmo
+        # Princip hry - jeden sloupec bez obrázků
         principle_entries = [{
             "name": info["name"],
             "tag": info.get("tag"),
@@ -543,7 +545,7 @@ class Game(arcade.Window):
         } for info in GAME_PRINCIPLE_HELP]
         self.menu.set_page("Princip hry",
                            InfoPage("PRINCIP HRY", principle_entries, SCREEN_WIDTH, SCREEN_HEIGHT,
-                                    columns=1, text_size=18, max_icon=0))
+                                    columns=1, text_size=16, max_icon=0))
 
         # Ovládání - bez obrázků (max_icon=0), text se zarovná od levého okraje
         controls_entries = [{

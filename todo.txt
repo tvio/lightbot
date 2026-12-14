@@ -1,4 +1,5 @@
 -- Nove todu pro 13.2026
+0. Merge do hlavni vetve
 1. Udelat html page pro donwload
 2. TEstovat obtiznost , odlozeni vln, ted mi to prijde slabe
 4. Build na tri os, udelat cicd/automat pro build pri zmene

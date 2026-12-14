@@ -31,6 +31,22 @@ GAME_PRINCIPLE_HELP = [
                 "{battery_double}.",
     },
     {
+        "name": "Miny",
+        "tag": "DEN I NOC",
+        "tag_color": (255, 140, 60),
+        "text": "Pravým tlačítkem myši položíš minu na místo robota, ve dne i v noci. Nepřítel, "
+                "který do ní vjede, dostane zásah. Najednou můžeš mít jen {mines_max} min, "
+                "s bonusem Extra miny {mines_double}.",
+    },
+    {
+        "name": "Světelná bomba",
+        "tag": "KLÍČOVÁ ZBRAŇ",
+        "tag_color": (255, 255, 0),
+        "text": "Zničí všechny nepřátele na obrazovce. Nesbírá se z bonusů, sama se dobíjí: "
+                "nová je připravená {bomb_recharge} s po použití (lišta nahoře). Vyber ji "
+                "kolečkem myši a odpal stiskem kolečka, Q nebo Enter.",
+    },
+    {
         "name": "Přežij",
         "tag": "CÍL",
         "tag_color": (100, 255, 100),
