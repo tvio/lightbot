@@ -111,7 +111,7 @@ Bonusy padají z UFO po jejich zničení. Každý bonus můžeš sebrat **pouze 
 - **Efekt:** Aktivuje ultimátní zbraň - světelnou atomovou bombu
 - **Použití:** Vyber ji kolečkem myši v bočním panelu a stiskni kolečko, **Q** nebo **Enter**
 - **Co dělá:** Vytvoří obrovskou vlnu, která zničí všechny nepřátele na celé obrazovce
-- **Dostupnost:** Můžeš mít pouze jednu za hru
+- **Dostupnost:** Z UFO nepadá - sama se dobíjí, další je nabitá minutu po použití (lišta s odpočtem vlevo nahoře)
 - **Poznámka:** Můžeš začít hru s bombou (podle konfigurace)
 
 ---

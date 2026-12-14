@@ -36,6 +36,49 @@ light_bomb:
   starting: true # Mam na zacatku bombu?
   animation_duration: 1.0 # Jak dlouho trvá animace vlny (sekundy)
   wave_color: [255, 255, 0] # Barva vlny (zlatá)
+  recharge_time: 60.0 # Za kolik sekund se nabije další bomba (z UFO už nepadá)
+  max_count: 1 # Kolik nabitých bomb může hráč mít najednou
+
+# Hlasové hlášky robota. Zvuky v sounds/ vyrobí: uv run python generuj_hlasy.py
+# (po změně čehokoli v "generator" nebo "lines" je potřeba generátor spustit znovu)
+voice:
+  volume: 1.0 # Hlasitost hlášek (0 = vypnuto, 1 = plná; nad 1 zesílení záleží na zvukovém ovladači)
+  music_volume: 1.0 # Normální hlasitost hudby 0-1
+  music_duck_volume: 0.5 # Hlasitost hudby, dokud robot mluví (ztlumení, aby byl slyšet)
+
+  # Texty hlášek: název souboru (bez .wav) = text. Anglicky, hlas je anglický.
+  # Hláška může mít i vlastní parametry z "generator" (přebijí ty společné), např.:
+  #   bonus_activated:
+  #     text: "Bonus activated!"
+  #     voice: "en-us+robosoft3"
+  #     pitch_shift: 1.0
+  # Tip: oznamovací věta (tečka) klesá na konci hodně dolů - dlouhé slovo pak "umírá".
+  #      Vykřičník nebo kratší slovo (online, engaged) drží hlas výš.
+  lines:
+    lightbomb_ready: "Light bomb... ready."
+    lightbomb_emit: "Emitting light bomb!"
+    bonus_acquired: "Bonus acquired."
+    bonus_activated: "Bonus deployed!"
+
+  generator:
+    # Hlas: jazyk + varianta. Seznam variant: uv run python generuj_hlasy.py --hlasy
+    # Poslech všech variant: uv run python generuj_hlasy.py --vzorky  (-> sounds/vzorky/)
+    # Drsné: Demonic, croak, Mr serious, klatt3, announcer, grandpa, m3, m7
+    # Robotické: robosoft, robosoft2 ... robosoft8, UniRobot, anikaRobot (ženský)
+    # Jazyk: en-us (americká), en (britská), en-sc (skotská) ...
+    # Pozor: Demonic si výšku řídí sám - "pitch" a "pitch_range" na něj skoro nepůsobí,
+    #        výšku pak měň přes pitch_shift. U ostatních variant fungují normálně.
+    voice: "en-us+m3"
+    rate: 180 # Rychlost řeči, slova za minutu (80 = velmi pomalu, 175 = normálně, 300 = rychle)
+    pitch: 65 # Výška hlasu 0-99 (50 = normál, nižší = hlubší)
+    pitch_range: 10 # Rozsah intonace 0-99 (0 = monotónní robot, 50 = normální řeč, 99 = zpěvavě)
+    # Efekty (ffmpeg). 0 = efekt vypnutý.
+    pitch_shift: 1.0 # Posun výšky i tempa: <1 = hlubší a pomalejší (0.7 = obr), 1.0 = bez změny
+    distortion: 0 # Zkreslení / "rozbitý reproduktor" 0-1
+    metallic: 0.4 # Kovový, plechový zvuk (flanger) 0-1
+    echo: 0 # Ozvěna, jako v hale 0-0.9
+    ring: 35 # "Plechový" robot (ringová modulace) v Hz: 0 = vypnuto, 30-50 = klasický robot
+    loudness: -12 # Hlasitost souboru v LUFS (-16 tišší, -14 běžná, -10 hodně nahlas)
 
 # Předměty z UFO (vybírají se kolečkem myši, stiskem kolečka se použijí)
 items:

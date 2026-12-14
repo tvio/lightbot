@@ -77,6 +77,12 @@ SHOCKWAVE_COLOR = tuple(CONFIG['shockwave']['wave_color'])
 LIGHT_BOMB_STARTING = CONFIG['light_bomb']['starting']  # True/False - má hráč na začátku bombu?
 LIGHT_BOMB_ANIMATION_DURATION = CONFIG['light_bomb']['animation_duration']
 LIGHT_BOMB_COLOR = tuple(CONFIG['light_bomb']['wave_color'])
+LIGHT_BOMB_RECHARGE_TIME = float(CONFIG['light_bomb'].get('recharge_time', 60.0))  # Sekundy na nabití
+LIGHT_BOMB_MAX_COUNT = int(CONFIG['light_bomb'].get('max_count', 1))  # Kolik bomb lze mít nabitých
+VOICE_CONFIG = CONFIG.get('voice', {}) or {}
+VOICE_VOLUME = float(VOICE_CONFIG.get('volume', 1.0))  # 0 = hlas vypnutý
+MUSIC_VOLUME = float(VOICE_CONFIG.get('music_volume', 0.5))
+MUSIC_DUCK_VOLUME = float(VOICE_CONFIG.get('music_duck_volume', 0.15))  # Hudba, když robot mluví
 
 ITEMS_CONFIG = CONFIG.get('items', {})
 # float() hned při načtení: překlep v configu shodí hru při startu, ne až při použití předmětu
@@ -333,7 +339,14 @@ class Game(arcade.Window):
         self.light_bomb_active = False
         self.light_bomb_timer = 0
         self.light_bomb_radius_current = 0
-        
+        self.light_bomb_charge = 0.0  # Sekundy nabíjení další bomby
+        self.light_bomb_ready_flash = 0.0  # Záblesk HUD po nabití
+        # Hlasové hlášky (vyrobí generuj_hlasy.py; chybí-li soubor, hra je tichá)
+        self.voices = {name: self._load_voice(f"sounds/{name}.wav")
+                       for name in ("lightbomb_ready", "lightbomb_emit",
+                                    "bonus_acquired", "bonus_activated")}
+        self.voice_duck_timer = 0.0  # Jak dlouho ještě je hudba ztlumená kvůli hlasu
+
         # Respawn bomba (menší světelná bomba při použití extra života)
         self.respawn_bomb_active = False
         self.respawn_bomb_timer = 0
@@ -444,6 +457,7 @@ class Game(arcade.Window):
             "beran_aim_time": f"{Beran.AIM_TIME:g}",
             "beran_health": Beran.MAX_HEALTH,
             "decoy_duration": f"{DECOY_DURATION:g}",
+            "bomb_recharge": f"{LIGHT_BOMB_RECHARGE_TIME:g}",
             "brake_duration": f"{TIME_BRAKE_DURATION:g}",
             "brake_percent": round(TIME_BRAKE_FACTOR * 100),
             "pierce_targets": PIERCE_MAX_TARGETS,
@@ -765,10 +779,10 @@ class Game(arcade.Window):
         # Vykresli skóre
         self.vykresli_skore()
         
-        # Vykresli počet světelných bomb (nahoře vlevo)
+        # Vykresli nabíjení světelné bomby (nahoře uprostřed nad dělem)
         self.draw_light_bomb_count()
         
-        # Vykresli stav bonusů (nahoře vlevo pod světelnou bombou)
+        # Vykresli stav bonusů (nahoře vlevo)
         self.draw_bonus_status()
 
         # Časová brzda - tyrkysový rámeček kolem obrazovky
@@ -815,7 +829,7 @@ class Game(arcade.Window):
     def draw_cannon_bar(self):
         """Vykreslí progress bar pro dobití děla (den)"""
         bar_x = SCREEN_WIDTH // 2
-        bar_y = SCREEN_HEIGHT - 40
+        bar_y = SCREEN_HEIGHT - 56  # Pod nabíjením světelné bomby
         bar_width = 300
         bar_height = 20
         
@@ -868,7 +882,7 @@ class Game(arcade.Window):
     def draw_battery_bar(self):
         """Vykreslí banner baterie pro shockwave (noc)"""
         bar_x = SCREEN_WIDTH // 2  
-        bar_y = SCREEN_HEIGHT - 40
+        bar_y = SCREEN_HEIGHT - 56  # Pod nabíjením světelné bomby
         bar_width = 300
         bar_height = 20
         
@@ -923,7 +937,7 @@ class Game(arcade.Window):
         if self.song_name_display_timer > 0:
             # Umístění mezi dělo a skóre (více napravo)
             text_x = SCREEN_WIDTH - 450
-            text_y = SCREEN_HEIGHT - 40
+            text_y = SCREEN_HEIGHT - 56  # V řádku s lištou děla / baterie
             text_color = arcade.color.CYAN
             
             # Přidej symbol hudby
@@ -974,35 +988,57 @@ class Game(arcade.Window):
         )
     
     def draw_light_bomb_count(self):
-        """Vykreslí stav světelné bomby nahoře vlevo"""
-        text_x = 10
-        text_y = SCREEN_HEIGHT - 70  # Pod FPS
-        
-        # Zobraz ano/ne podle toho, jestli má bombu
-        has_bomb = "bomba" in self.collected_bonus_types
-        bomb_status = "ano" if has_bomb else "ne"
-        bomb_text = f"Světelná bomba: {bomb_status}"
-        
-        # Barva podle dostupnosti (zlatá pokud máš, šedá pokud ne)
-        if has_bomb and self.light_bomb_count > 0:
-            text_color = LIGHT_BOMB_COLOR
-        else:
-            text_color = (100, 100, 100)
-        
-        self.hud.draw(
-            "light_bomb",
-            bomb_text,
-            text_x, text_y,
-            text_color,
-            16,
-            anchor_x="left",
-            anchor_y="center"
-        )
-    
+        """Nabíjení světelné bomby nahoře uprostřed, nad lištou děla / baterie.
+
+        Stejné zarovnání jako lišta děla: popisek vlevo, lišta 300 px, za ní
+        odpočet sekund (nabíjí se) nebo PŘIPRAVENA (nabitá, zlatě pulzuje).
+        """
+        bar_width, bar_height = 300, 10
+        bar_left = SCREEN_WIDTH // 2 - bar_width // 2
+        bar_y = SCREEN_HEIGHT - 22
+        bar_bottom = bar_y - bar_height // 2
+        text_x = bar_left - 8  # Popisek zarovnaný doprava k liště (je delší než u děla)
+        after_bar_x = bar_left + bar_width + 12
+
+        if self.light_bomb_count > 0:
+            # Nabitá - celá lišta zlatě pulzuje, po nabití krátce zazáří
+            pulse = (math.sin(self.game_time * 4) + 1) / 2
+            flash = self.light_bomb_ready_flash / 1.5
+            mix = min(1.0, 0.5 + 0.5 * pulse + flash)
+            color = tuple(int(c * (0.6 + 0.4 * mix)) for c in LIGHT_BOMB_COLOR)
+            self.hud.draw("light_bomb", "Světelná bomba:", text_x, bar_y, color, 16,
+                          anchor_x="right", anchor_y="center")
+            arcade.draw_lbwh_rectangle_filled(bar_left, bar_bottom, bar_width, bar_height, color)
+            status = "PŘIPRAVENA" if self.light_bomb_count == 1 else f"PŘIPRAVENA ×{self.light_bomb_count}"
+            self.hud.draw("light_bomb_ready", status, after_bar_x, bar_y, color, 14,
+                          anchor_x="left", anchor_y="center", bold=True)
+            if self.light_bomb_ready_flash > 0:
+                # Záblesk kolem lišty jako potvrzení nabití
+                grow = (1 - flash) * 8
+                arcade.draw_lbwh_rectangle_outline(bar_left - grow, bar_bottom - grow,
+                                                   bar_width + 2 * grow, bar_height + 2 * grow,
+                                                   (*LIGHT_BOMB_COLOR, int(255 * flash)), 2)
+            return
+
+        # Nabíjí se - lišta se plní (a postupně zezlátne) + odpočet sekund
+        progress = min(1.0, self.light_bomb_charge / LIGHT_BOMB_RECHARGE_TIME)
+        remaining = max(0, math.ceil(LIGHT_BOMB_RECHARGE_TIME - self.light_bomb_charge))
+        self.hud.draw("light_bomb", "Světelná bomba:", text_x, bar_y, (150, 150, 150), 16,
+                      anchor_x="right", anchor_y="center")
+        arcade.draw_lbwh_rectangle_filled(bar_left, bar_bottom, bar_width, bar_height, (40, 40, 50))
+        if progress > 0:
+            fill_color = tuple(int(80 + (c - 80) * progress) for c in LIGHT_BOMB_COLOR)
+            arcade.draw_lbwh_rectangle_filled(bar_left, bar_bottom, bar_width * progress, bar_height,
+                                              fill_color)
+        arcade.draw_lbwh_rectangle_outline(bar_left, bar_bottom, bar_width, bar_height,
+                                           (120, 120, 130), 1)
+        self.hud.draw("light_bomb_countdown", f"{remaining} s", after_bar_x, bar_y,
+                      (180, 180, 180), 14, anchor_x="left", anchor_y="center")
+
     def draw_bonus_status(self):
         """Vykreslí stav všech bonusů nahoře vlevo"""
         text_x = 10
-        base_y = SCREEN_HEIGHT - 100  # Pod světelnou bombou
+        base_y = SCREEN_HEIGHT - 70  # Pod časem / F1 menu
         line_height = 25
         
         # Barvy
@@ -1494,6 +1530,9 @@ class Game(arcade.Window):
         
         # Aktualizuj celkový čas hry
         self.game_time += delta_time
+
+        # Nabíjení světelné bomby (jednou za LIGHT_BOMB_RECHARGE_TIME sekund)
+        self.update_light_bomb_charge(delta_time)
         
         # Spawn nepřátel - každý typ samostatně
         for enemy_type in ENEMY_TYPES.keys():
@@ -1607,6 +1646,7 @@ class Game(arcade.Window):
 
             if collected_bonuses:
                 self.ensure_item_selection()
+                self.play_voice("bonus_acquired")
         
         # Kolize nepřátel s minami
         enemies_to_remove = []
@@ -1867,7 +1907,6 @@ class Game(arcade.Window):
         """
         bonuses = []
         permanent = [
-            ("bomba", BonusBomba),
             ("extra_zivot", BonusExtraZivot),
             ("miny", BonusMiny),
             ("shockwave", BonusShockwave),
@@ -1922,7 +1961,8 @@ class Game(arcade.Window):
         self.current_shockwave_radius = SHOCKWAVE_RADIUS
         self.has_second_cannon = False  # Reset druhého děla
         self.has_guided_mines = False  # Reset naváděných min
-        self.light_bomb_count = 0  # Bez bomby - musí znovu sebrat
+        self.light_bomb_count = 0  # Bez bomby - nabíjí se znovu od nuly
+        self.light_bomb_charge = 0.0
         self.decoy_count = 0  # Bez předmětů z UFO
         self.time_brake_count = 0
         self.has_pierce_laser = False
@@ -1936,6 +1976,47 @@ class Game(arcade.Window):
         self.player.max_shockwave_charges = SHOCKWAVE_MAX_CHARGES
         self.player.shockwave_charges = min(self.player.shockwave_charges, SHOCKWAVE_MAX_CHARGES)
 
+    def _load_voice(self, path):
+        """Načti hlasovou hlášku, nebo None (soubor chybí / hlas vypnutý)"""
+        if VOICE_VOLUME <= 0:
+            return None
+        if not os.path.exists(path):
+            print(f"VAROVÁNÍ: Hlas {path} nenalezen (vytvoř: uv run python generuj_hlasy.py)")
+            return None
+        return arcade.load_sound(path)
+
+    def play_voice(self, name):
+        """Přehraj hlášku a po dobu jejího trvání ztlum hudbu (ducking)"""
+        sound = self.voices.get(name)
+        if sound is None:
+            return
+        arcade.play_sound(sound, volume=VOICE_VOLUME)
+        self.voice_duck_timer = max(self.voice_duck_timer, sound.get_length())
+        self._apply_music_volume()
+
+    def _music_target_volume(self):
+        return MUSIC_DUCK_VOLUME if self.voice_duck_timer > 0 else MUSIC_VOLUME
+
+    def _apply_music_volume(self):
+        if self.current_music_player:
+            self.current_music_player.volume = self._music_target_volume()
+
+    def update_light_bomb_charge(self, delta_time):
+        """Dobíjí světelnou bombu, dokud jich hráč nemá maximum"""
+        self.light_bomb_ready_flash = max(0.0, self.light_bomb_ready_flash - delta_time)
+        if self.light_bomb_count >= LIGHT_BOMB_MAX_COUNT:
+            self.light_bomb_charge = 0.0
+            return
+        self.light_bomb_charge += delta_time
+        if self.light_bomb_charge >= LIGHT_BOMB_RECHARGE_TIME:
+            self.light_bomb_charge = 0.0
+            self.light_bomb_count += 1
+            self.collected_bonus_types.add("bomba")
+            self.light_bomb_ready_flash = 1.5
+            self.ensure_item_selection()
+            self.play_voice("lightbomb_ready")
+            print("💣 Světelná bomba nabita!")
+
     def activate_light_bomb(self):
         """Aktivuje světelnou atomovou bombu (zničí všechny nepřátele)
 
@@ -1947,6 +2028,7 @@ class Game(arcade.Window):
             self.light_bomb_timer = 0
             self.light_bomb_radius_current = 0
             self.light_bomb_count -= 1
+            self.play_voice("lightbomb_emit")
             print("💥 SVĚTELNÁ ATOMOVÁ BOMBA AKTIVOVÁNA!")
             self.ensure_item_selection()
             return True
@@ -2045,6 +2127,8 @@ class Game(arcade.Window):
         else:
             used = self.activate_light_bomb()
         if used:
+            if key != "bomba":  # Bomba má vlastní hlášku (Emitting light bomb)
+                self.play_voice("bonus_activated")
             self.item_use_key = key
             self.item_use_timer = 0.4
             self.item_scroll_timer = 0.0
@@ -2065,7 +2149,9 @@ class Game(arcade.Window):
         self.light_bomb_count = 1 if LIGHT_BOMB_STARTING else 0
         self.light_bomb_active = False
         self.light_bomb_timer = 0
-        
+        self.light_bomb_charge = 0.0
+        self.light_bomb_ready_flash = 0.0
+
         # Reset respawn bomby
         self.respawn_bomb_active = False
         self.respawn_bomb_timer = 0
@@ -2559,7 +2645,7 @@ class Game(arcade.Window):
         
         # Přehraj píseň pomocí Arcade
         music_sound = arcade.load_sound(current_file, streaming=True)
-        self.current_music_player = music_sound.play(volume=0.5)
+        self.current_music_player = music_sound.play(volume=self._music_target_volume())
         
         print(f"♪ Přehrávám: {self.current_song_name}")
     
@@ -2584,7 +2670,11 @@ class Game(arcade.Window):
         self.play_song_at_index(self.current_music_index)
     
     def update_music(self, delta_time):
-        """Aktualizuj hudbu - kontrola konce písně"""
+        """Aktualizuj hudbu - kontrola konce písně a návrat hlasitosti po hlášce"""
+        if self.voice_duck_timer > 0:
+            self.voice_duck_timer -= delta_time
+            if self.voice_duck_timer <= 0:
+                self._apply_music_volume()
         # Kontrola, zda píseň skončila
         if self.current_music_player:
             # get_stream_position() vrací pozici přehrávání

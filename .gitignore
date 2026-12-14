@@ -38,3 +38,6 @@ online.yaml
 *.bak
 
 
+
+# Vzorky hlasů z generuj_hlasy.py --vzorky
+sounds/vzorky/

@@ -74,7 +74,7 @@ BONUS_HELP = [
         "item": True,
         "text": "Vlna ze středu robota zničí všechny nepřátele na obrazovce, i Prudiče "
                 "a celého hada. Jen Pancéřníka nezničí, ale naštve. Vyber ji kolečkem myši "
-                "a použij stiskem kolečka, Q nebo Enter. Padne jen jednou za hru.",
+                "a použij stiskem kolečka, Q nebo Enter. Z UFO nepadá, sama se nabíjí: nová bomba je hotová {bomb_recharge} s po použití (odpočet vlevo nahoře).",
     },
     {
         "image": "pict/bonus_navnada.png",
