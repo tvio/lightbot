@@ -41,7 +41,7 @@ DEFAULTS = {
     "metallic": 0.6,
     "echo": 0.35,
     "ring": 0,
-    "loudness": -12,
+    "loudness": -9,
 }
 
 # --- libespeak-ng přes ctypes ---------------------------------------------
@@ -133,17 +133,53 @@ def build_filter(params, sample_rate):
         echo = min(echo, 0.9)
         filters.append(f"aecho=0.8:0.6:40|80:{echo}|{echo * 0.6:.2f}")
     filters.append("lowpass=f=6000")
-    # Hlasitost (LUFS): -14 běžná, -10 hodně nahlas; TP = strop špiček
-    filters.append(f"loudnorm=I={float(params['loudness'])}:TP=-0.5")
+    # Kompresor srovná hlasité a tiché slabiky -> hláška je slyšet celá
+    filters.append("acompressor=threshold=-24dB:ratio=4:attack=5:release=80:makeup=2")
     filters.append("apad=pad_dur=0.4")  # Ticho na konci, ať se ozvěna nesekne
     return ",".join(filters)
 
 
+def measure_loudness(path):
+    """Integrovaná hlasitost souboru v LUFS (ebur128)"""
+    result = subprocess.run(["ffmpeg", "-hide_banner", "-i", path, "-af", "ebur128", "-f", "null", "-"],
+                            capture_output=True, text=True)
+    summary = result.stderr.split("Integrated loudness:")[-1]
+    for line in summary.splitlines():
+        line = line.strip()
+        if line.startswith("I:"):
+            return float(line.split()[1])
+    return None
+
+
 def render(lib, sample_rate, params, text, out_path, tmp):
+    """Syntéza -> efekty -> přesné dorovnání hlasitosti na 'loudness'.
+
+    loudnorm u krátkých hlášek (pod 3 s) cílovou hlasitost nedorovná a robotické
+    efekty dělají ostré špičky, které limiter po zesílení zase srazí. Proto se
+    hlasitost několikrát změří a zisk se doladí (zesílit -> limiter -> změřit).
+    Výstup je stereo (stejný signál v obou kanálech): mono zvuk by OpenAL ve hře
+    rozložil do obou kanálů o 3 dB tišeji.
+    """
     raw = os.path.join(tmp, "raw.wav")
+    fx = os.path.join(tmp, "fx.wav")
     synthesize(lib, text, sample_rate, raw)
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", raw,
-                    "-af", build_filter(params, sample_rate), "-ac", "1", out_path], check=True)
+                    "-af", build_filter(params, sample_rate), "-ac", "1", fx], check=True)
+    target = float(params["loudness"])
+    measured = measure_loudness(fx)
+    gain = target - measured if measured is not None else 0.0
+    for _ in range(6):
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", fx, "-af",
+                        f"volume={gain:.2f}dB,alimiter=limit=0.94:attack=2:release=30:level=disabled,"
+                        "pan=stereo|c0=c0|c1=c0",
+                        out_path], check=True)
+        measured = measure_loudness(out_path)
+        if measured is None or abs(target - measured) < 0.5:
+            break
+        gain += target - measured
+        if gain > 40:  # Pojistka - dál už by to byl jen šum
+            break
+    return measured
 
 
 def list_variants():
@@ -201,9 +237,9 @@ def main():
                 text = line
             set_voice(lib, line_params)
             out = os.path.join(OUT_DIR, f"{name}.wav")
-            render(lib, sample_rate, line_params, text, out, tmp)
+            loudness = render(lib, sample_rate, line_params, text, out, tmp)
             extra = "" if line_params == params else f" (vlastní: {line_params['voice']}, pitch_shift {line_params['pitch_shift']})"
-            print(f"Vytvořeno {out}: \"{text}\"{extra}")
+            print(f"Vytvořeno {out}: \"{text}\" ({loudness:.1f} LUFS){extra}")
 
 
 if __name__ == "__main__":

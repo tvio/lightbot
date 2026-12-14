@@ -102,7 +102,7 @@ Hra se střídá mezi **dnem** a **nocí**, každá fáze trvá 30 sekund:
 
 ## Bonusy
 
-Bonusy padají z UFO po jejich zničení. Každý bonus můžeš sebrat **pouze jednou za hru**. Po sebrání se zobrazí v statusu jako "ano/ne".
+Bonusy padají z UFO po jejich zničení (kromě světelné bomby, ta se dobíjí sama). Každý bonus můžeš sebrat **pouze jednou za hru**. Po sebrání se zobrazí v statusu jako "ano/ne".
 
 ### 💣 Světelná bomba
 
@@ -111,7 +111,7 @@ Bonusy padají z UFO po jejich zničení. Každý bonus můžeš sebrat **pouze 
 - **Efekt:** Aktivuje ultimátní zbraň - světelnou atomovou bombu
 - **Použití:** Vyber ji kolečkem myši v bočním panelu a stiskni kolečko, **Q** nebo **Enter**
 - **Co dělá:** Vytvoří obrovskou vlnu, která zničí všechny nepřátele na celé obrazovce
-- **Dostupnost:** Z UFO nepadá - sama se dobíjí, další je nabitá minutu po použití (lišta s odpočtem vlevo nahoře)
+- **Dostupnost:** Z UFO nepadá - sama se dobíjí, další je nabitá minutu po použití (lišta s odpočtem nahoře nad dělem)
 - **Poznámka:** Můžeš začít hru s bombou (podle konfigurace)
 
 ---
@@ -215,6 +215,7 @@ Bonusy padají z UFO po jejich zničení. Každý bonus můžeš sebrat **pouze 
 - **Pravé tlačítko myši** - položení miny
 - **Kolečko myši (otočení)** - výběr předmětu: návnada / brzda / světelná bomba. Vybraný předmět je vpravo na okraji obrazovky, šipky se ukážou, když máš víc předmětů.
 - **Kolečko myši (stisk)**, **Q** nebo **Enter** - použití vybraného předmětu
+- **P** - pauza (dalším stiskem P pokračuješ)
 
 ---
 

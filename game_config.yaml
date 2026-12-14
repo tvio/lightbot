@@ -42,8 +42,9 @@ light_bomb:
 # Hlasové hlášky robota. Zvuky v sounds/ vyrobí: uv run python generuj_hlasy.py
 # (po změně čehokoli v "generator" nebo "lines" je potřeba generátor spustit znovu)
 voice:
-  volume: 1.0 # Hlasitost hlášek (0 = vypnuto, 1 = plná; nad 1 zesílení záleží na zvukovém ovladači)
-  music_volume: 1.0 # Normální hlasitost hudby 0-1
+  volume: 1.0 # Hlasitost hlášek 0-1 (0 = vypnuto). Víc než 1 nejde, ovladač (OpenAL) to ořízne.
+              # Hlasitější hlášky = vyšší "loudness" v generator a přegenerovat.
+  music_volume: 0.8 # Normální hlasitost hudby 0-1
   music_duck_volume: 0.5 # Hlasitost hudby, dokud robot mluví (ztlumení, aby byl slyšet)
 
   # Texty hlášek: název souboru (bez .wav) = text. Anglicky, hlas je anglický.
@@ -78,7 +79,8 @@ voice:
     metallic: 0.4 # Kovový, plechový zvuk (flanger) 0-1
     echo: 0 # Ozvěna, jako v hale 0-0.9
     ring: 35 # "Plechový" robot (ringová modulace) v Hz: 0 = vypnuto, 30-50 = klasický robot
-    loudness: -12 # Hlasitost souboru v LUFS (-16 tišší, -14 běžná, -10 hodně nahlas)
+    loudness: -9 # Hlasitost souboru v LUFS. Hudba má cca -12 až -13 a hraje na music_volume.
+                 # -14 = jako hudba, -9 = jasně nad ní, -6 = hodně nahlas (víc už jen zkreslí)
 
 # Předměty z UFO (vybírají se kolečkem myši, stiskem kolečka se použijí)
 items:

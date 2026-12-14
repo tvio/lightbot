@@ -377,6 +377,7 @@ class Game(arcade.Window):
 
         # Výběr předmětu (kolečko myši) a jeho animace
         self.selected_item = None
+        self.paused = False  # Pauza (klávesa P)
         self.item_scroll_dir = 0  # -1 = nahoru, +1 = dolů (která šipka se zvětší)
         self.item_scroll_timer = 0.0
         self.item_use_key = None  # Který předmět se právě použil (pro zvětšení ikony)
@@ -487,7 +488,8 @@ class Game(arcade.Window):
             bonus_entries.append({
                 "name": info["name"],
                 "texture": texture,
-                "tag": "PŘEDMĚT - vyber kolečkem myši" if info["item"] else "TRVALÝ BONUS",
+                "tag": info.get("tag") or ("PŘEDMĚT - vyber kolečkem myši" if info["item"]
+                                           else "TRVALÝ BONUS"),
                 "tag_color": (150, 200, 255) if info["item"] else (100, 255, 100),
                 "text": info["text"].format(**values),
             })
@@ -817,6 +819,9 @@ class Game(arcade.Window):
             anchor_y="center"
         )
         
+        # Pauza - ztmavení a nápis přes hru (menu se kreslí až přes ni)
+        self.draw_pause_overlay()
+
         if DEBUG_HUD:
             self.draw_debug_hud()
 
@@ -991,7 +996,7 @@ class Game(arcade.Window):
         """Nabíjení světelné bomby nahoře uprostřed, nad lištou děla / baterie.
 
         Stejné zarovnání jako lišta děla: popisek vlevo, lišta 300 px, za ní
-        odpočet sekund (nabíjí se) nebo PŘIPRAVENA (nabitá, zlatě pulzuje).
+        odpočet sekund (nabíjí se); nabitá = plná zlatá pulzující lišta.
         """
         bar_width, bar_height = 300, 10
         bar_left = SCREEN_WIDTH // 2 - bar_width // 2
@@ -1009,9 +1014,9 @@ class Game(arcade.Window):
             self.hud.draw("light_bomb", "Světelná bomba:", text_x, bar_y, color, 16,
                           anchor_x="right", anchor_y="center")
             arcade.draw_lbwh_rectangle_filled(bar_left, bar_bottom, bar_width, bar_height, color)
-            status = "PŘIPRAVENA" if self.light_bomb_count == 1 else f"PŘIPRAVENA ×{self.light_bomb_count}"
-            self.hud.draw("light_bomb_ready", status, after_bar_x, bar_y, color, 14,
-                          anchor_x="left", anchor_y="center", bold=True)
+            if self.light_bomb_count > 1:
+                self.hud.draw("light_bomb_ready", f"×{self.light_bomb_count}", after_bar_x, bar_y,
+                              color, 14, anchor_x="left", anchor_y="center", bold=True)
             if self.light_bomb_ready_flash > 0:
                 # Záblesk kolem lišty jako potvrzení nabití
                 grow = (1 - flash) * 8
@@ -1139,6 +1144,32 @@ class Game(arcade.Window):
             anchor_x="left",
             anchor_y="center"
         )
+
+    def draw_pause_overlay(self):
+        """Ztmavená obrazovka s nápisem PAUZA"""
+        if not self.paused or self.menu.visible:
+            return
+        arcade.draw_lbwh_rectangle_filled(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, (0, 0, 0, 150))
+        self.hud.draw("pause_title", "PAUZA", SCREEN_WIDTH // 2, SCREEN_HEIGHT // 2 + 180,
+                      arcade.color.WHITE, 64, anchor_x="center", anchor_y="center", bold=True)
+        self.hud.draw("pause_hint", "P = pokračovat     F1 = menu", SCREEN_WIDTH // 2,
+                      SCREEN_HEIGHT // 2 + 120, (180, 180, 180), 18,
+                      anchor_x="center", anchor_y="center")
+
+    def toggle_pause(self):
+        """Pauza na P: hra stojí, kurzor je volný. Po návratu vrátí kurzor na robota,
+        aby robot neskočil tam, kam mezitím uhnula myš."""
+        self.paused = not self.paused
+        self.stop_cannon_rotation()
+        if self.paused:
+            self.set_mouse_visible(True)
+            print("DEBUG: Pauza")
+        else:
+            self.set_mouse_visible(False)
+            self.update_mouse_mode()
+            if not self.mouse_exclusive:
+                self.set_mouse_position(int(self.player.center_x), int(self.player.center_y))
+            print("DEBUG: Pokračuje se")
 
     def draw_time_brake_overlay(self):
         """Tyrkysový rámeček a odpočet, když běží Časová brzda"""
@@ -1306,7 +1337,7 @@ class Game(arcade.Window):
         """Zamkni myš, když se hraje se sníženou citlivostí. V menu, při zadávání
         jména a mimo fokus okna musí být myš volná."""
         want = (self.mouse_sensitivity() != 1.0 and self.window_active
-                and not self.menu.visible and not self.name_entry.active)
+                and not self.menu.visible and not self.name_entry.active and not self.paused)
         if want != self.mouse_exclusive:
             self.set_exclusive_mouse(want)
             self.mouse_exclusive = want
@@ -1331,8 +1362,8 @@ class Game(arcade.Window):
             self.update_music(delta_time)
             return
 
-        # Pokud je menu otevřené, zastavíme game loop
-        if self.menu.visible:
+        # Pokud je menu otevřené nebo je pauza, zastavíme game loop
+        if self.menu.visible or self.paused:
             # Pouze aktualizuj hudbu (aby hrála i v menu)
             self.update_music(delta_time)
             return
@@ -2182,6 +2213,7 @@ class Game(arcade.Window):
         self.item_scroll_timer = 0.0
         self.item_use_timer = 0.0
         self.selected_item = None
+        self.paused = False  # Pauza (klávesa P)
         self.apply_test_items()
         self.ensure_item_selection()  # Startovní bomba / testovací předměty
 
@@ -2230,7 +2262,7 @@ class Game(arcade.Window):
             self.menu.select_by_mouse(x, y)
             return
         
-        if not self.player.game_over and not self.respawn_bomb_active:
+        if not self.player.game_over and not self.respawn_bomb_active and not self.paused:
             if self.mouse_exclusive:
                 # Snížená citlivost - robot se posune o zlomek pohybu myši
                 s = self.mouse_sensitivity()
@@ -2712,7 +2744,7 @@ class Game(arcade.Window):
                     self._process_menu_action(result)
             return
         
-        if self.player.game_over:
+        if self.player.game_over or self.paused:
             return
         
         if button == arcade.MOUSE_BUTTON_LEFT:
@@ -2747,7 +2779,7 @@ class Game(arcade.Window):
     
     def on_mouse_scroll(self, x, y, scroll_x, scroll_y):
         """Kolečko myši - výběr předmětu (nahoru = předchozí, dolů = další)"""
-        if self.name_entry.active or self.menu.visible or self.player.game_over:
+        if self.name_entry.active or self.menu.visible or self.player.game_over or self.paused:
             return
         if scroll_y > 0:
             self.cycle_item(-1)
@@ -2770,7 +2802,7 @@ class Game(arcade.Window):
             self.menu.toggle()
             self.stop_cannon_rotation()
             # Zobraz/schovej kurzor myši podle stavu menu
-            self.set_mouse_visible(self.menu.visible)
+            self.set_mouse_visible(self.menu.visible or self.paused)
             return
         
         # Ovládání hudby - funguje vždy (i v menu a game over)
@@ -2798,7 +2830,14 @@ class Game(arcade.Window):
         
         if self.player.game_over:
             return
-        
+
+        # P - pauza (zapnout / vypnout)
+        if key == arcade.key.P:
+            self.toggle_pause()
+            return
+        if self.paused:
+            return
+
         if key == arcade.key.A or key == arcade.key.LEFT:
             self.rotate_left = True
         elif key == arcade.key.D or key == arcade.key.RIGHT:

@@ -66,15 +66,18 @@ ENEMY_HELP = [
     },
 ]
 
-# Bonusy z UFO: "item" = předmět (vybírá se kolečkem myši), jinak trvalý bonus
+# Bonusy: "item" = předmět (vybírá se kolečkem myši), jinak trvalý bonus.
+# Všechny kromě světelné bomby padají z UFO. "tag" = vlastní štítek místo výchozího.
 BONUS_HELP = [
     {
         "image": "pict/bonus_bomba.png",
         "name": "Světelná bomba",
         "item": True,
+        "tag": "PŘEDMĚT - dobíjí se sám, z UFO nepadá",
         "text": "Vlna ze středu robota zničí všechny nepřátele na obrazovce, i Prudiče "
-                "a celého hada. Jen Pancéřníka nezničí, ale naštve. Vyber ji kolečkem myši "
-                "a použij stiskem kolečka, Q nebo Enter. Z UFO nepadá, sama se nabíjí: nová bomba je hotová {bomb_recharge} s po použití (odpočet vlevo nahoře).",
+                "a celého hada. Jen Pancéřníka nezničí, ale naštve. Nesbírá se: na začátku "
+                "hry ji máš a po použití se sama nabije za {bomb_recharge} s (lišta s odpočtem "
+                "nahoře nad dělem). Vyber ji kolečkem myši a použij stiskem kolečka, Q nebo Enter.",
     },
     {
         "image": "pict/bonus_navnada.png",
@@ -168,6 +171,11 @@ CONTROLS_HELP = [
         "tag": "Q / ENTER / STŘEDNÍ TLAČÍTKO",
         "text": "Použije vybraný předmět z bočního panelu. Klávesa Q nebo Enter, "
                 "případně stisk kolečka myši.",
+    },
+    {
+        "name": "Pauza",
+        "tag": "P",
+        "text": "Zastaví hru, dalším stiskem P pokračuješ.",
     },
     {
         "name": "Hudba",

@@ -134,7 +134,8 @@ Hra vytvořená pomocí Python Arcade frameworku.
 ## Ovládání
 
 - **A+D** nebo **Šipky doleva doprava** - otáčení děla
-- **Q** nebo **Enter** - aktivace světelné bomby
+- **Q** nebo **Enter** - použití vybraného předmětu (např. světelné bomby)
+- **P** - pauza
 - **Pravé tlačítko myši** - položení miny
 - **Levé tlačítko myši** - výstřel laserem ve dne, v noci shockwave
 
