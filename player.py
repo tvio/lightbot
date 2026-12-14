@@ -592,6 +592,13 @@ class BonusExtraBaterie(ImageBonus):
     FALLBACK_COLOR = (80, 220, 120)
 
 
+class BonusBuddy(ImageBonus):
+    """Bonus - jeden Buddy (AI parťák, předmět do bočního panelu)"""
+    BONUS_TYPE = "buddy"
+    IMAGE_PATH = "pict/bonus_buddy_v2.png"
+    FALLBACK_COLOR = (255, 150, 30)
+
+
 class Decoy(arcade.Sprite):
     """Světelná návnada - blikající hologram LightBota.
 

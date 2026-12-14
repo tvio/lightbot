@@ -33,7 +33,7 @@ shockwave:
 
 # Světelná atomová bomba (ultimátní zbraň)
 light_bomb:
-  starting: true # Mam na zacatku bombu?
+  starting: false # Mam na zacatku bombu?
   animation_duration: 1.0 # Jak dlouho trvá animace vlny (sekundy)
   wave_color: [255, 255, 0] # Barva vlny (zlatá)
   recharge_time: 60.0 # Za kolik sekund se nabije další bomba (z UFO už nepadá)
@@ -60,6 +60,8 @@ voice:
     lightbomb_emit: "Emitting light bomb!"
     bonus_acquired: "Bonus acquired."
     bonus_activated: "Bonus deployed!"
+    buddy_deployed: "Buddy deployed!"
+    buddy_down: "Buddy down."
 
   generator:
     # Hlas: jazyk + varianta. Seznam variant: uv run python generuj_hlasy.py --hlasy
@@ -89,6 +91,14 @@ items:
     slow_factor: 0.5 # Rychlost nepřátel během brzdy (0.5 = poloviční)
   navnada:
     duration: 7.0 # Jak dlouho hologram vydrží (sekundy)
+  buddy: # AI parťák - portne se naproti hráči a bojuje (nejde použít zároveň s návnadou)
+    duration: 7.0 # Jak dlouho bojuje (sekundy)
+    move_radius: 150 # Okruh kolem místa portnutí, ve kterém se smí pohybovat (px)
+    speed: 100 # Rychlost pohybu (px za sekundu)
+    safe_distance: 110 # Odstup od okraje nepřítele, o který se snaží (px). V noci s nabitou vlnou
+                       #   pustí nepřítele blíž (do dosahu vlny), po vlně zase couvá
+    wave_interval: [0.8, 1.4] # Pauza mezi nočními vlnami - náhodně v rozsahu (sekundy)
+    battery: 8 # Kolik nočních vln má (Prudič potřebuje 5 zásahů)
   prurazny_laser: # Trvalý bonus (ano/ne), jako větší radius shockwave
     max_targets: 4 # Kolik nepřátel v řadě jeden výstřel zasáhne
 
@@ -96,8 +106,10 @@ items:
 # Prázdná sekce (jen "test:"), zakomentované řádky nebo smazaná sekce = normální hra
 # Nepřátelé: klíč = typ z enemies_config (crab, star, torpedo, prudic, ufo, snake, pancernik)
 test:
+  buddy: 1
   #pancernik: 1 # Pancéřník - počet kusů od startu
   #navnada: 2 # Světelná návnada - počet kusů
+  #buddy: 2 # Buddy (AI parťák) - počet kusů
   #casova_brzda: 2 # Časová brzda - počet kusů
   #prurazny_laser: true # Průrazný laser - true/false (trvalý bonus)
   # bomba: 1 # Světelná bomba - počet kusů (volitelné)

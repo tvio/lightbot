@@ -1,9 +1,51 @@
 """
-LightBot - texty pro stránky menu "Popis nepřátel" a "Popis bonusů"
+LightBot - texty pro stránky menu "Princip hry", "Ovládání", "Popis nepřátel" a "Popis bonusů"
 
 Texty mohou obsahovat {zástupné_hodnoty}, které se doplní z game_config.yaml
 (viz build_help_pages v main.py), aby popis vždy odpovídal aktuálnímu nastavení.
 """
+
+# Princip hry: první stránka menu (bez obrázků, jeden sloupec)
+GAME_PRINCIPLE_HELP = [
+    {
+        "name": "Jeden náraz = konec",
+        "tag": "POZOR",
+        "tag_color": (255, 90, 90),
+        "text": "Zemřeš při nárazu do čehokoli, včetně srážky s UFO. Počítá se i dotek "
+                "nepřítele s dělem robota.",
+    },
+    {
+        "name": "Ve dne laserové dělo",
+        "tag": "DEN",
+        "tag_color": (255, 215, 0),
+        "text": "Nepřátele sestřeluješ laserovým dělem. Dělo otáčíš klávesami A / D nebo šipkami, "
+                "střílíš levým tlačítkem myši. Po výstřelu se dělo chvíli dobíjí.",
+    },
+    {
+        "name": "V noci shockwave",
+        "tag": "NOC",
+        "tag_color": (150, 190, 255),
+        "text": "V noci dělo nefunguje. Místo něj máš shockwave, vlnu na 360° kolem robota, "
+                "která zasáhne všechno, na co narazí (odolnější nepřátelé potřebují víc zásahů). "
+                "Počet vln za noc je omezený baterií: {battery_base}, s bonusem Extra baterie "
+                "{battery_double}.",
+    },
+    {
+        "name": "Přežij",
+        "tag": "CÍL",
+        "tag_color": (100, 255, 100),
+        "text": "Snaž se přežít co nejdéle, pomůžou ti bonusy ze sestřeleného UFO. "
+                "Další strategie je na tobě. Světlu zdar!",
+    },
+    {
+        "name": "Obtížnost pro děti",
+        "tag": "MENU - OBTÍŽNOST",
+        "tag_color": (255, 160, 220),
+        "text": "V menu přepni Obtížnost na \"pro děti\": nepřátel je jen {kids_enemy_percent} % "
+                "a robot se hýbe pomaleji než myš ({kids_mouse_percent} % jejího pohybu), "
+                "takže se dá přesněji uhýbat.",
+    },
+]
 
 # Nepřátelé: klíč = typ v ENEMY_TYPES (obrázek se vezme z jeho animace)
 ENEMY_HELP = [
@@ -74,10 +116,9 @@ BONUS_HELP = [
         "name": "Světelná bomba",
         "item": True,
         "tag": "PŘEDMĚT - dobíjí se sám, z UFO nepadá",
-        "text": "Vlna ze středu robota zničí všechny nepřátele na obrazovce, i Prudiče "
-                "a celého hada. Jen Pancéřníka nezničí, ale naštve. Nesbírá se: na začátku "
-                "hry ji máš a po použití se sama nabije za {bomb_recharge} s (lišta s odpočtem "
-                "nahoře nad dělem). Vyber ji kolečkem myši a použij stiskem kolečka, Q nebo Enter.",
+        "text": "Vlna ze středu robota zničí všechny nepřátele, i Prudiče a celého hada. "
+                "Pancéřníka jen naštve. Nesbírá se: na začátku ji máš a po použití se sama "
+                "nabije za {bomb_recharge} s (lišta nahoře nad dělem).",
     },
     {
         "image": "pict/bonus_navnada.png",
@@ -86,6 +127,14 @@ BONUS_HELP = [
         "text": "Na místě robota se na {decoy_duration} s objeví fialový hologram. Prudič, had "
                 "a torpéda bez min jdou po něm místo po tobě. Hologram je nehmotný. "
                 "Po použití může padnout znovu.",
+    },
+    {
+        "image": "pict/bonus_buddy_v2.png",
+        "name": "Buddy",
+        "item": True,
+        "text": "Na {buddy_duration} s se naproti tobě objeví oranžový parťák: ve dne střílí "
+                "dělem, v noci pouští vlny. Prudič, had a torpéda jdou po něm. Zabije ho "
+                "dotek čehokoli. Nejde naráz s návnadou.",
     },
     {
         "image": "pict/bonus_casova_brzda.png",
@@ -185,6 +234,6 @@ CONTROLS_HELP = [
         "name": "Menu",
         "tag": "F1",
         "text": "Otevře a zavře menu. V menu šipkami nahoru / dolů nebo myší, "
-                "Enter potvrdí, ESC zavře menu, čísla 1-6 vyberou položku přímo.",
+                "Enter potvrdí, ESC zavře menu, čísla 1-7 vyberou položku přímo.",
     },
 ]

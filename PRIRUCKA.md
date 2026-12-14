@@ -197,6 +197,21 @@ Bonusy padají z UFO po jejich zničení (kromě světelné bomby, ta se dobíj�
 
 ---
 
+### 🤖 Buddy
+
+![Buddy](pict/bonus_buddy_v2.png)
+
+- **Efekt:** Na druhé straně obrazovky se na **7 sekund** objeví oranžový AI parťák a bojuje za tebe
+- **Den:** Střílí dělem - nejdřív na to, co je mu nebezpečně blízko, jinak hlavně na velké nepřátele (Beran, Prudič, torpéda)
+- **Noc:** Pouští vlny, když má nepřítele v dosahu - s pauzami, na Prudiče jich pustí několik za sebou
+- **Co dělá:** Pronásledující nepřátelé (Prudič, had, torpéda bez min, naštvaný Pancéřník) jdou po něm místo po tobě
+- **Pozor:** Zabije ho dotek čehokoli. Pohybuje se jen v malém okruhu a drží si odstup. Hada ani pasivního Pancéřníka neřeší.
+- **Tvůj laser a vlna mu neublíží.** Body za jeho zásahy dostáváš ty.
+- **Použití:** Vyber ho kolečkem myši v bočním panelu a stiskni kolečko, **Q** nebo **Enter**. Nejde použít zároveň se Světelnou návnadou.
+- **Dostupnost:** Jedna aktivace. Po použití může z UFO padnout znovu.
+
+---
+
 ### 🔺 Průrazný laser
 
 ![Průrazný laser](pict/bonus_prurazny_laser.png)

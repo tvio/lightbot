@@ -1,6 +1,7 @@
 -- Nove todu pro 13.2026
+1. Udelat html page pro donwload
 2. TEstovat obtiznost , odlozeni vln, ted mi to prijde slabe
-4. Build na tri os
+4. Build na tri os, udelat cicd/automat pro build pri zmene
 5. Udelat klic na git
 6. Sitova hra
 

@@ -382,6 +382,10 @@ class GameMenu:
         """Inicializace položek menu - snadno upravitelné"""
         self.items = [
             MenuItem(
+                label="Princip hry",
+                item_type="submenu"
+            ),
+            MenuItem(
                 label="Obtížnost",
                 item_type="toggle",
                 value="normal",
@@ -451,8 +455,21 @@ class GameMenu:
         
         self.selected_index = new_index
     
+    def item_by_label(self, label: str) -> Optional['MenuItem']:
+        for item in self.items:
+            if item.label == label:
+                return item
+        return None
+
+    def _first_item_y(self) -> float:
+        """Střed první položky - stejný výpočet pro kreslení i výběr myší"""
+        menu_height = len(self.items) * self.ITEM_HEIGHT + 150  # +150 pro titulek a padding
+        menu_y = (self.screen_height - menu_height) // 2
+        title_y = menu_y + menu_height - 50
+        return title_y - 30 - 40
+
     def select_by_number(self, number: int):
-        """Vybere položku podle čísla (1-6)"""
+        """Vybere položku podle čísla (1 až počet položek)"""
         index = number - 1
         if 0 <= index < len(self.items):
             self.selected_index = index
@@ -465,7 +482,7 @@ class GameMenu:
             return False
 
         menu_x = (self.screen_width - self.MENU_WIDTH) // 2
-        menu_y_start = self.screen_height // 2 + 100  # Horní okraj položek
+        first_item_y = self._first_item_y()
         
         # Kontrola, zda je myš v oblasti menu
         if not (menu_x <= x <= menu_x + self.MENU_WIDTH):
@@ -473,7 +490,7 @@ class GameMenu:
         
         # Spočítej, nad kterou položkou je myš
         for i, item in enumerate(self.items):
-            item_y = menu_y_start - (i * self.ITEM_HEIGHT) - self.ITEM_HEIGHT // 2
+            item_y = first_item_y - i * self.ITEM_HEIGHT
             item_top = item_y + self.ITEM_HEIGHT // 2
             item_bottom = item_y - self.ITEM_HEIGHT // 2
             
@@ -651,7 +668,7 @@ class GameMenu:
         
         # Nápověda dole
         help_y = menu_y + 25
-        help_text = "Sipky nebo 1-6: vyber | Enter: potvrdit | ESC: zpet"
+        help_text = f"Šipky nebo 1-{len(self.items)}: výběr | Enter: potvrdit | ESC: zpět"
         arcade.draw_text(
             help_text,
             self.screen_width // 2,
