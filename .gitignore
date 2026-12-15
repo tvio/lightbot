@@ -26,6 +26,10 @@ Thumbs.db
 .uv/
 *.egg-info/
 
+# Build instalačních balíčků (build.py)
+build/
+dist/
+
 # Uložená data hry (jméno hráče, high score) - lokální pro každý počítač
 lightbot_data.json
 lightbot_data.json.tmp

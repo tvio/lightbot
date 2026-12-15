@@ -15,6 +15,7 @@
 - `music/` - hudební soubory
 - `game_config.yaml` - konfigurace hry
 - `infrastruktura.py` - sdílené utility funkce
+- `build.py` + `packaging/` - build instalačních balíčků (PyInstaller): `uv run python build.py`
 
 ## Důležité poznámky
 

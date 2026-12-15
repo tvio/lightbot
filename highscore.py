@@ -1,7 +1,7 @@
 """
 LightBot - jméno hráče a tabulka nejlepších výsledků
 
-Lokální data (vždy) v lightbot_data.json vedle hry:
+Lokální data (vždy) v lightbot_data.json vedle hry (zabalená hra: ve složce uživatele, viz _data_dir):
 {
   "last_name": "PETR",
   "scores":  [{"name", "score", "time", "difficulty", "date"}, ...],  # top 20 z tohoto PC pro každou obtížnost
@@ -20,6 +20,7 @@ smí vytvářet jen v hlavním vlákně).
 import json
 import os
 import re
+import sys
 import threading
 import urllib.request
 from datetime import datetime
@@ -27,8 +28,31 @@ from typing import List, Optional
 
 import yaml
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-DATA_FILE = os.path.join(BASE_DIR, "lightbot_data.json")
+BASE_DIR = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
+
+
+def _data_dir() -> str:
+    """Kam ukládat lightbot_data.json.
+
+    Ze zdrojáků vedle hry. Zabalená hra do složky uživatele - složka programu
+    bývá po instalaci jen pro čtení (/opt, Program Files, LightBot.app)."""
+    if not getattr(sys, "frozen", False):
+        return BASE_DIR
+    if sys.platform == "win32":
+        path = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "LightBot")
+    elif sys.platform == "darwin":
+        path = os.path.expanduser("~/Library/Application Support/LightBot")
+    else:
+        path = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"),
+                            "lightbot")
+    try:
+        os.makedirs(path, exist_ok=True)
+    except OSError as e:
+        print(f"VAROVÁNÍ: Nelze vytvořit {path}: {e}")
+    return path
+
+
+DATA_FILE = os.path.join(_data_dir(), "lightbot_data.json")
 ONLINE_CONFIG_FILE = os.path.join(BASE_DIR, "online.yaml")
 MAX_SCORES = 20       # Kolik výsledků se lokálně drží - pro každou obtížnost zvlášť
 NAME_MAX_LENGTH = 12  # Nejdelší povolené jméno

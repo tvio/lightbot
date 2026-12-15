@@ -39,3 +39,8 @@ notes = """
 - Enemy třídy jsou v adresáři enemies/
 - Konfigurace hry je v game_config.yaml
 """
+
+[dependency-groups]
+dev = [
+    "pyinstaller>=6.22.3",
+]

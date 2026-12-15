@@ -4,11 +4,19 @@ Koule následující myš + rotující dělo (WSAD)
 
 Refaktorované verze s modulární strukturou a YAML konfigurací
 """
+import os
+import sys
+
+# Cesty k obrázkům, zvukům a configu jsou relativní -> pracuj ze složky s daty hry.
+# Zabalená hra (PyInstaller) má data v sys._MEIPASS, ze zdrojáků je to složka main.py.
+# Díky tomu jde hru spustit i ze zástupce v menu nebo z jiného adresáře.
+os.chdir(getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__))))
+
 import arcade
+import pyglet
 import math
 import yaml
 import random
-import os
 import glob
 import time
 from typing import Tuple, Optional
@@ -58,6 +66,7 @@ if CONFIG is None:
 SCREEN_WIDTH = CONFIG['screen']['width']
 SCREEN_HEIGHT = CONFIG['screen']['height']
 SCREEN_TITLE = CONFIG['screen']['title']
+WINDOW_ICON = "packaging/lightbot-night.png"  # Ikona okna (v balíčku přibalená přes lightbot.spec)
 
 ROBOT_RADIUS = CONFIG['player']['radius']
 PERIMETER_RADIUS = CONFIG['player']['perimeter_radius']
@@ -277,6 +286,14 @@ MUSIC_FILES = load_music_files()
 class Game(arcade.Window):
     def __init__(self):
         super().__init__(SCREEN_WIDTH, SCREEN_HEIGHT, SCREEN_TITLE)
+        # Identita okna pro panel (X11 WM_CLASS) - musí sedět se StartupWMClass v lightbot.desktop.
+        # Pyglet ji jinak odvodí z titulku a kvůli diakritice z něj udělá "pyglet" -> šedá ikona.
+        if hasattr(self, "set_wm_class"):
+            self.set_wm_class("lightbot")
+        try:
+            self.set_icon(pyglet.image.load(WINDOW_ICON))
+        except Exception as e:
+            print(f"VAROVÁNÍ: Nelze načíst ikonu okna {WINDOW_ICON}: {e}")
         arcade.set_background_color(arcade.color.BLACK)
         
         # Povol sledování výkonu pro FPS

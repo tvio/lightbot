@@ -1,0 +1,101 @@
+# Build instalačních balíčků LightBot pro Linux, Windows a macOS.
+#
+# Kdy běží:
+#   - push do main          -> build, balíčky ke stažení v záložce Actions (Artifacts, 30 dní)
+#   - push tagu v*  (v0.2.0) -> build + GitHub Release s balíčky (trvalý odkaz pro stránku ke stažení)
+#   - ručně                 -> Actions -> Build -> Run workflow
+#
+# Volitelný secret ONLINE_YAML = celý obsah online.yaml (online high score).
+# Bez něj se hra sestaví s high score jen lokálně.
+
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write  # Vytvoření GitHub Release u tagu
+
+jobs:
+  build:
+    name: Build ${{ matrix.name }}
+    strategy:
+      fail-fast: false  # Když spadne jeden systém, ostatní doběhnou
+      matrix:
+        include:
+          - name: Linux (.deb)
+            # Nejstarší podporované Ubuntu -> .deb poběží na 22.04 i novějších (glibc)
+            os: ubuntu-22.04
+            artifact: lightbot-linux
+          - name: Windows
+            os: windows-latest
+            artifact: lightbot-windows
+          - name: macOS (Apple Silicon)
+            os: macos-latest
+            artifact: lightbot-macos
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+
+      - name: Kontrola verze tagu
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          VERSION=$(grep -m1 '^version' pyproject.toml | cut -d'"' -f2)
+          if [ "v$VERSION" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME nesedí s verzí v pyproject.toml ($VERSION)"
+            exit 1
+          fi
+
+      - name: online.yaml ze secretu
+        shell: bash
+        env:
+          ONLINE_YAML: ${{ secrets.ONLINE_YAML }}
+        run: |
+          if [ -n "$ONLINE_YAML" ]; then
+            printf '%s\n' "$ONLINE_YAML" > online.yaml
+            echo "online.yaml vytvořen"
+          else
+            echo "::warning::Secret ONLINE_YAML není nastaven - high score jen lokálně"
+          fi
+
+      - name: Instalace závislostí
+        run: uv sync --frozen
+
+      - name: Build
+        run: uv run python build.py
+        env:
+          PYTHONUTF8: "1"
+
+      - name: Nahrání balíčku
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: |
+            dist/*.deb
+            dist/*.zip
+            dist/*.dmg
+          if-no-files-found: error
+          retention-days: 30
+
+  release:
+    name: GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true
