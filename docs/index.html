@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="cs">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#080b15">
+  <meta name="description" content="Stáhni LightBot pro Windows 11, Debian, Ubuntu nebo macOS. Přežij nápor a dostaň se do tabulky nejlepších skóre.">
+  <title>LightBot – stáhni hru</title>
+  <link rel="icon" type="image/png" href="assets/lightbot.png">
+  <link rel="stylesheet" href="style.css">
+  <script src="site.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="shell topbar-inner">
+      <a class="brand" href="#uvod">
+        <img src="assets/lightbot.png" alt="" width="38" height="38">
+        <span>LightBot</span>
+      </a>
+      <nav aria-label="Navigace">
+        <a href="#stazeni">Stáhnout</a>
+        <a href="#ze-hry">Ze hry</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="uvod">
+    <section class="hero shell" aria-labelledby="nazev">
+      <div class="hero-copy">
+        <p class="eyebrow">Arkádová hra o přežití</p>
+        <h1 id="nazev">Light<span>Bot</span></h1>
+        <p class="hero-line">Přežij nápor.<br>Dostaň se do <strong>TOP skóre.</strong></p>
+        <a class="hero-button" href="#stazeni">Stáhnout hru</a>
+      </div>
+      <figure class="hero-game" id="hero-game" data-phase="night">
+        <div class="hero-screen">
+          <img id="hero-shot" src="assets/nocni-roj.webp" width="1600" height="1000" fetchpriority="high"
+               alt="Noční LightBot vysílá bílou rázovou vlnu mezi křížícími se řadami hvězdic.">
+        </div>
+        <figcaption class="hero-caption">
+          <span id="phase-caption">Rázová vlna</span>
+          <div class="phase-switch" role="group" aria-label="Denní a noční ukázka" hidden>
+            <button type="button" data-phase="day" aria-pressed="false">Den</button>
+            <button type="button" data-phase="night" aria-pressed="true">Noc</button>
+          </div>
+        </figcaption>
+      </figure>
+    </section>
+
+    <section class="download shell" id="stazeni" aria-labelledby="download-title">
+      <div class="section-heading">
+        <h2 id="download-title">Stáhni LightBot</h2>
+        <a class="release-link" href="https://github.com/tvio/lightbot/releases">Všechna vydání</a>
+      </div>
+      <div class="download-grid">
+        <article class="download-card" data-platform="windows">
+          <h3>Windows 11</h3>
+          <p>ZIP pro 64bitový systém. Rozbal a spusť <code>LightBot.exe</code>.</p>
+          <a class="download-link" href="https://github.com/tvio/lightbot/releases" aria-label="Windows 11 v GitHub Releases">Otevřít vydání</a>
+        </article>
+        <article class="download-card" data-platform="linux">
+          <h3>Debian / Ubuntu</h3>
+          <p>Instalační balíček <code>.deb</code> pro 64bitový systém.</p>
+          <a class="download-link" href="https://github.com/tvio/lightbot/releases" aria-label="Debian a Ubuntu v GitHub Releases">Otevřít vydání</a>
+        </article>
+        <article class="download-card" data-platform="macos">
+          <h3>macOS</h3>
+          <p><code>.dmg</code> pro Apple Silicon. Přetáhni LightBot do Aplikací.</p>
+          <a class="download-link" href="https://github.com/tvio/lightbot/releases" aria-label="macOS v GitHub Releases">Otevřít vydání</a>
+        </article>
+      </div>
+      <p class="release-status" id="release-status" role="status">Balíčky jsou v sekci GitHub Releases.</p>
+    </section>
+
+    <section class="gallery shell" id="ze-hry" aria-labelledby="gallery-title">
+      <div class="gallery-heading">
+        <h2 id="gallery-title">Ve dne laser.<br><span>V noci rázová vlna.</span></h2>
+        <p>Roj hvězdic, obří nepřátelé a bonusy, které otočí souboj.</p>
+      </div>
+      <div class="gallery-grid">
+        <figure class="gallery-card gallery-card-wide">
+          <a class="shot" href="assets/svetelna-bomba.webp" data-gallery>
+            <img src="assets/svetelna-bomba.webp" alt="Zlatá vlna světelné bomby zasahuje roj kolem robota." width="1600" height="1000" loading="lazy">
+            <span class="magnify" aria-hidden="true"></span>
+          </a>
+          <figcaption><strong>Světelná bomba</strong><span>Odpálíš ji uprostřed roje.</span></figcaption>
+        </figure>
+        <figure class="gallery-card">
+          <a class="shot" href="assets/denni-laser.webp" data-gallery>
+            <img src="assets/denni-laser.webp" alt="Žlutý LightBot střílí laserem na torpéda vedle řady hvězdic." width="1600" height="1000" loading="lazy">
+            <span class="magnify" aria-hidden="true"></span>
+          </a>
+          <figcaption><strong>Denní laser</strong><span>Zamiř, vystřel a vydrž do setmění.</span></figcaption>
+        </figure>
+        <figure class="gallery-card">
+          <a class="shot" href="assets/nepratele-a-buddy.webp" data-gallery>
+            <img src="assets/nepratele-a-buddy.webp" alt="Denní LightBot uprostřed hadů, Pancéřníků, Prudičů a Beranů." width="1600" height="1000" loading="lazy">
+            <span class="magnify" aria-hidden="true"></span>
+          </a>
+          <figcaption><strong>Velcí nepřátelé</strong><span>Had, Pancéřník, Prudič a Beran.</span></figcaption>
+        </figure>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer shell">
+    <span>LightBot</span>
+    <a href="https://github.com/tvio/lightbot">Projekt na GitHubu</a>
+  </footer>
+
+  <dialog class="lightbox" id="gallery-viewer" aria-labelledby="viewer-title">
+    <div class="viewer-header">
+      <p id="viewer-title"></p>
+      <form method="dialog"><button type="submit" autofocus>Zavřít</button></form>
+    </div>
+    <img alt="" width="1600" height="1000">
+  </dialog>
+</body>
+</html>
