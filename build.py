@@ -88,7 +88,7 @@ def build_deb() -> Path:
         "Section: games\n"
         "Priority: optional\n"
         f"Architecture: {arch}\n"
-        "Depends: ffmpeg, libgl1, libpulse0\n"
+        "Depends: ffmpeg, libgl1, libpulse0, libstdc++6\n"
         f"Installed-Size: {installed_kb}\n"
         f"Maintainer: {MAINTAINER}\n"
         f"Homepage: {HOMEPAGE}\n"
