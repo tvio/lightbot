@@ -151,8 +151,8 @@ Workflow `.github/workflows/build.yml` sestaví balíčky pro všechny tři syst
 3. Kontrola: *Settings → Actions → General → Workflow permissions* musí povolit *Read and write*
    (potřeba pro vytvoření Release). Výchozí nastavení `permissions` ve workflow to obvykle stačí.
 
-**Každý push do `main`** spustí build. Hotové balíčky jsou v záložce *Actions* → konkrétní běh → *Artifacts*
-(stažení jen pro přihlášené, drží se 30 dní).
+**Běžný push do `main`** build nespouští. Ruční build: *Actions → Build → Run workflow*, balíčky pak najdeš
+u běhu v *Artifacts* (jen pro přihlášené, 30 dní).
 
 **Vydání verze** (trvalé odkazy ke stažení pro hráče):
 ```bash
@@ -162,7 +162,6 @@ git push origin v0.2.0
 ```
 Workflow pak vytvoří *Release* `v0.2.0` se všemi třemi balíčky. Tag musí sedět s verzí v `pyproject.toml`.
 
-Build lze spustit i ručně: *Actions → Build → Run workflow*.
 
 **Upozornění pro hráče**: balíčky nejsou podepsané. Windows ukáže „Systém Windows ochránil váš počítač“
 (*Další informace → Přesto spustit*), macOS „aplikaci nelze ověřit“

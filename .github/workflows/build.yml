@@ -1,9 +1,9 @@
 # Build instalačních balíčků LightBot pro Linux, Windows a macOS.
 #
 # Kdy běží:
-#   - push do main          -> build, balíčky ke stažení v záložce Actions (Artifacts, 30 dní)
 #   - push tagu v*  (v0.2.0) -> build + GitHub Release s balíčky (trvalý odkaz pro stránku ke stažení)
-#   - ručně                 -> Actions -> Build -> Run workflow
+#   - ručně                 -> Actions -> Build -> Run workflow (jen Artifacts, 30 dní)
+# Běžný push do main (kód, web v docs/) build nespouští.
 #
 # Volitelný secret ONLINE_YAML = celý obsah online.yaml (online high score).
 # Bez něj se hra sestaví s high score jen lokálně.
@@ -12,7 +12,6 @@ name: Build
 
 on:
   push:
-    branches: [main]
     tags: ["v*"]
   workflow_dispatch:
 
