@@ -107,6 +107,7 @@ h1 span { color: #b6d9fc; }
 .download-link { display: inline-flex; min-height: 2.5rem; align-items: center; margin-top: auto; padding: .42rem .75rem; border: 1px solid #3b5f89; border-radius: .4rem; background: #162743; color: #c5e1fb; text-decoration: none; font-size: .875rem; font-weight: 700; }
 .download-link:hover { background: #294b75; color: #fff; }
 .release-status { margin-top: .8rem; color: var(--muted); font-size: .875rem; }
+.release-status:empty { display: none; }
 
 .gallery { padding-block: clamp(3.75rem, 8vw, 6.75rem) 4rem; }
 .gallery-heading { display: flex; align-items: end; justify-content: space-between; flex-wrap: wrap; gap: .8rem 2rem; margin-bottom: 1.65rem; }

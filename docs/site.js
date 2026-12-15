@@ -75,10 +75,6 @@ async function loadDownloads() {
     const response = await fetch(`https://api.github.com/repos/${repository}/releases/latest`, {
       signal: controller.signal,
     });
-    if (response.status === 404) {
-      releaseStatus.textContent = "Veřejné balíčky se tu objeví po vydání na GitHubu.";
-      return;
-    }
     if (!response.ok) return;
 
     const release = await response.json();
@@ -96,9 +92,9 @@ async function loadDownloads() {
       available += 1;
     }
 
-    releaseStatus.textContent = available
-      ? `Nejnovější vydání ${release.tag_name} · ${available} ze 3 balíčků ke stažení`
-      : "V nejnovějším vydání zatím nejsou instalační balíčky.";
+    if (available) {
+      releaseStatus.textContent = `Nejnovější vydání ${release.tag_name} · ${available} ze 3 balíčků ke stažení`;
+    }
   } catch {
     // Odkazy na GitHub Releases fungují i při výpadku API nebo při místním náhledu.
   } finally {
